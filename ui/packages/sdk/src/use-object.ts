@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, readonly, ref, shallowRef } from 'vue'
+import { onScopeDispose, readonly, ref, shallowRef } from 'vue'
 import { AIUIError, isAbortError, toError } from './errors'
 import { generateId } from './id'
 import { parsePartialJson, toJsonSchema, validateFinalValue, type SchemaLike } from './schema'
@@ -35,8 +35,9 @@ interface ObjectStore<T> {
   object: ReturnType<typeof shallowRef<DeepPartial<T> | undefined>>
   error: ReturnType<typeof shallowRef<Error | undefined>>
   isLoading: ReturnType<typeof ref<boolean>>
-  text: string
+  text: ReturnType<typeof shallowRef<string>>
   abortController?: AbortController
+  requestId: number
 }
 
 const stores = new Map<string, ObjectStore<unknown>>()
@@ -53,12 +54,15 @@ export function experimental_useObject<T = unknown, INPUT = unknown>(options: Us
   })
 
   async function submit(input: INPUT, submitOptions: ObjectRequestOptions = {}) {
+    store.abortController?.abort()
+    const requestId = ++store.requestId
     store.isLoading.value = true
     store.error.value = undefined
-    store.text = ''
+    store.text.value = ''
     store.object.value = undefined
     const abortController = new AbortController()
     store.abortController = abortController
+    const isCurrentRequest = () => store.requestId === requestId
     try {
       const jsonSchema = toJsonSchema(options.schema)
       const body = {
@@ -86,18 +90,27 @@ export function experimental_useObject<T = unknown, INPUT = unknown>(options: Us
       })
 
       for await (const chunk of readTextStream(response.body!)) {
-        store.text += chunk
-        const partial = parsePartialJson(store.text)
+        if (!isCurrentRequest()) {
+          break
+        }
+        store.text.value += chunk
+        const partial = parsePartialJson(store.text.value)
         if (partial !== undefined) {
           store.object.value = partial as DeepPartial<T>
         }
       }
 
-      const finalValue = validateFinalValue<T>(JSON.parse(store.text), options.schema)
+      if (!isCurrentRequest()) {
+        return undefined
+      }
+      const finalValue = validateFinalValue<T>(JSON.parse(store.text.value), options.schema)
       store.object.value = finalValue as DeepPartial<T>
-      options.onFinish?.({ object: finalValue, text: store.text })
+      options.onFinish?.({ object: finalValue, text: store.text.value })
       return finalValue
     } catch (error) {
+      if (!isCurrentRequest()) {
+        return undefined
+      }
       if (!isAbortError(error) && !abortController.signal.aborted) {
         const normalized = toError(error)
         store.error.value = normalized
@@ -108,7 +121,9 @@ export function experimental_useObject<T = unknown, INPUT = unknown>(options: Us
       if (store.abortController === abortController) {
         store.abortController = undefined
       }
-      store.isLoading.value = false
+      if (isCurrentRequest()) {
+        store.isLoading.value = false
+      }
     }
   }
 
@@ -117,7 +132,7 @@ export function experimental_useObject<T = unknown, INPUT = unknown>(options: Us
   }
 
   function clear() {
-    store.text = ''
+    store.text.value = ''
     store.object.value = undefined
     store.error.value = undefined
   }
@@ -130,7 +145,7 @@ export function experimental_useObject<T = unknown, INPUT = unknown>(options: Us
     submit,
     stop,
     clear,
-    text: computed(() => store.text),
+    text: readonly(store.text),
   }
 }
 
@@ -178,7 +193,8 @@ function getOrCreateStore<T>(id: string, options: UseObjectOptions<T>): ObjectSt
     object: shallowRef<DeepPartial<T> | undefined>(options.initialValue),
     error: shallowRef(),
     isLoading: ref(false),
-    text: '',
+    text: shallowRef(''),
+    requestId: 0,
   }
   stores.set(id, store as ObjectStore<unknown>)
   return store

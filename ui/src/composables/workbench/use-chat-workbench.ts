@@ -38,7 +38,7 @@ import {
   type UIMessage as HaloUIMessage,
 } from '@halo-dev/ai-foundation-sdk'
 import { utils } from '@halo-dev/ui-shared'
-import { onBeforeUnmount, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 
 interface UseChatWorkbenchOptions {
   selectedModel: ComputedRef<ModelOption | undefined>
@@ -55,6 +55,18 @@ export function useChatWorkbench(options: UseChatWorkbenchOptions) {
   const chatFiles = shallowRef<HaloFilePart[]>([])
   const isStreaming = shallowRef(false)
   const externalToolSubmittingKeys = shallowRef<string[]>([])
+  const hasPendingToolInteraction = computed(() =>
+    messages.value.some(
+      (message) =>
+        message.role === 'assistant' &&
+        message.toolEvents?.some(
+          (event) =>
+            event.continuationSupported !== false &&
+            ((event.type === 'tool-approval-request' && event.approvalStatus === 'pending') ||
+              (event.type === 'tool-call' && event.externalStatus === 'pending')),
+        ),
+    ),
+  )
   let activeRequestId: string | undefined
   let activeModelName: string | undefined
   let activeWorkbenchId: string | undefined
@@ -141,7 +153,14 @@ export function useChatWorkbench(options: UseChatWorkbenchOptions) {
     const text = (content ?? input.value).trim()
     const files = [...chatFiles.value]
     const model = selectedModel.value
-    if ((!text && !files.length) || !model?.name || isStreaming.value) return
+    if (
+      (!text && !files.length) ||
+      !model?.name ||
+      isStreaming.value ||
+      hasPendingToolInteraction.value
+    ) {
+      return
+    }
 
     const parameters = settings.buildValidatedParameters()
     if (!parameters) return
@@ -222,6 +241,7 @@ export function useChatWorkbench(options: UseChatWorkbenchOptions) {
     const messageId = targetMessage?.uiMessage?.id
     if (!targetMessage || targetMessage.role !== 'assistant' || !messageId) return
 
+    messages.value = messages.value.slice(0, messageIndex + 1)
     uiChat.setMessages(workbenchMessagesToHalo(messages.value))
     targetMessage.uiMessage = createAssistantUIMessage(messageId)
     const requestId = utils.id.uuid()
@@ -364,24 +384,28 @@ export function useChatWorkbench(options: UseChatWorkbenchOptions) {
     }
     const parameters = settings.buildValidatedParameters()
     if (!parameters) return
+    const requestId = utils.id.uuid()
     externalToolSubmittingKeys.value = [...externalToolSubmittingKeys.value, submissionKey]
+    resumeAssistantMessage(message, requestId)
+    setActiveRequest(requestId, model.name, message.id, parameters)
     try {
       uiChat.setMessages(workbenchMessagesToHalo(messages.value))
       await uiChat.addToolOutput(
         payload.type === 'tool-result'
           ? { toolCallId: event.toolCallId, output: payload.result }
           : { toolCallId: event.toolCallId, state: 'output-error', errorText: payload.errorText },
+        { body: uiMessageRequestBody(parameters) },
       )
-      syncMessageFromUiChat(message)
-      const updatedEvent = message.toolEvents?.find((item) => item.id === eventId)
-      if (updatedEvent) {
-        updatedEvent.externalStatus = payload.type === 'tool-result' ? 'completed' : 'failed'
-        message.toolEvents = [...(message.toolEvents || [])]
+      if (uiChat.error.value) {
+        appendAssistantError(messageId, `请求失败: ${uiChat.error.value.message}`, requestId)
+        return
       }
-      await streamResponse(model.name, parameters)
+      syncMessageFromUiChat(message)
+      finishAssistantMessage(message.id, requestId)
     } catch (error) {
-      appendAssistantError(messageId, `请求失败: ${(error as Error).message}`)
+      appendAssistantError(messageId, `请求失败: ${(error as Error).message}`, requestId)
     } finally {
+      resetActiveRequest(requestId)
       externalToolSubmittingKeys.value = externalToolSubmittingKeys.value.filter(
         (key) => key !== submissionKey,
       )
@@ -542,6 +566,7 @@ export function useChatWorkbench(options: UseChatWorkbenchOptions) {
     chatFiles,
     isStreaming,
     externalToolSubmittingKeys,
+    hasPendingToolInteraction,
     sendMessage,
     regenerate,
     handleToolApproval,
