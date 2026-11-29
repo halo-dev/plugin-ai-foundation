@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,7 +80,7 @@ class UsageStatisticsQueryRepository {
             SELECT SUM(call_count) call_count,
               SUM(call_count) FILTER (WHERE status = 'IN_PROGRESS') in_progress_count,
               SUM(call_count) FILTER (WHERE status = 'SUCCEEDED') success_count,
-              SUM(call_count) FILTER (WHERE status = 'FAILED') failed_count,
+              SUM(call_count) FILTER (WHERE status IN ('FAILED', 'TIMED_OUT', 'CANCELLED', 'ABANDONED')) failed_count,
               SUM(call_count) FILTER (WHERE usage_quality <> 'MISSING') known_usage_calls,
               SUM(call_count) FILTER (WHERE usage_quality = 'MISSING') missing_usage_calls,
               SUM(call_count) FILTER (WHERE usage_quality = 'PARTIAL') partial_usage_calls,
@@ -198,7 +199,7 @@ class UsageStatisticsQueryRepository {
             throws SQLException {
         var filter = aggregateFilter(query);
         var sql = "SELECT " + dimension.column() + " group_value, COUNT(*) call_count, "
-                + "COUNT(*) FILTER (WHERE status = 'FAILED') failed_count,"
+                + "COUNT(*) FILTER (WHERE status IN ('FAILED', 'TIMED_OUT', 'CANCELLED', 'ABANDONED')) failed_count,"
                 + " COUNT(*) FILTER (WHERE usage_quality = 'MISSING') missing_usage_calls,"
                 + " COUNT(*) FILTER (WHERE usage_quality = 'PARTIAL') partial_usage_calls,"
                 + " SUM(accounted_total_tokens) accounted_total_tokens FROM " + aggregateTable() + " "
@@ -375,11 +376,11 @@ class UsageStatisticsQueryRepository {
         addFilter(clauses, parameters, "model_name", query.modelName());
         addFilter(clauses, parameters, "model_type", query.modelType());
         addFilter(clauses, parameters, "operation", query.operation());
-        addFilter(
-                clauses,
-                parameters,
-                "status",
-                query.status() == null ? null : query.status().name());
+        var statuses = query.statuses();
+        if (statuses != null && !statuses.isEmpty()) {
+            clauses.add("status IN (" + String.join(", ", Collections.nCopies(statuses.size(), "?")) + ")");
+            statuses.forEach(status -> parameters.add(status.name()));
+        }
         addFilter(
                 clauses,
                 parameters,
@@ -398,7 +399,7 @@ class UsageStatisticsQueryRepository {
                 source.modelName(),
                 source.modelType(),
                 source.operation(),
-                source.status(),
+                source.statuses(),
                 source.usageQuality(),
                 source.resolution(),
                 source.timeZone());

@@ -324,6 +324,33 @@ class UsageStatisticsConsoleEndpointTest {
     }
 
     @Test
+    void acceptsCommaSeparatedFailureStatuses() {
+        var summary = new UsageSummary(4, 0, 0, 4, null, null, null, null, null, null, 0, 0, 1D, true);
+        when(service.summary(any())).thenReturn(Mono.just(summary));
+
+        client.get()
+                .uri("/usage-statistics/summary?status=FAILED,TIMED_OUT,CANCELLED,ABANDONED")
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        var query = ArgumentCaptor.forClass(UsageQuery.class);
+        verify(service).summary(query.capture());
+        assertThat(query.getValue().statuses())
+                .containsExactly(
+                        UsageStatus.FAILED, UsageStatus.TIMED_OUT, UsageStatus.CANCELLED, UsageStatus.ABANDONED);
+    }
+
+    @Test
+    void rejectsUnknownStatus() {
+        client.get()
+                .uri("/usage-statistics/summary?status=UNKNOWN")
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
     void mapsEveryConfirmedFilterAndDisclosesIncompleteSummary() {
         var summary = new UsageSummary(2, 0, 1, 1, null, 5L, null, null, 2L, 5L, 1, 1, 0D, false);
         when(service.summary(any())).thenReturn(Mono.just(summary));
@@ -359,7 +386,7 @@ class UsageStatisticsConsoleEndpointTest {
         assertThat(query.getValue().modelName()).isEqualTo("model");
         assertThat(query.getValue().modelType()).isEqualTo("language");
         assertThat(query.getValue().operation()).isEqualTo("language.generateText");
-        assertThat(query.getValue().status()).isEqualTo(UsageStatus.FAILED);
+        assertThat(query.getValue().statuses()).containsExactly(UsageStatus.FAILED);
         assertThat(query.getValue().usageQuality()).isEqualTo(UsageQuality.PARTIAL);
         assertThat(query.getValue().timeZone()).isEqualTo(java.time.ZoneId.of("Asia/Kathmandu"));
     }

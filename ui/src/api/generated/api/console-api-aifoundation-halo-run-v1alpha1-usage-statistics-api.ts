@@ -53,7 +53,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiAxiosParamCr
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -233,7 +233,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiAxiosParamCr
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -329,7 +329,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiAxiosParamCr
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {number} [size] Page size from 1 to 200.
          * @param {string} [cursor] Opaque cursor returned by the previous page.
@@ -435,7 +435,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiAxiosParamCr
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {string} [resolution] Optional trend bucket resolution: DAY or HOUR.
          * @param {string} [dimension] Optional per-bucket grouping: model, provider, or callerPlugin. Adds byDimension to each bucket.
@@ -595,7 +595,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiFp = functio
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -640,7 +640,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiFp = functio
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -662,7 +662,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiFp = functio
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {number} [size] Page size from 1 to 200.
          * @param {string} [cursor] Opaque cursor returned by the previous page.
@@ -686,7 +686,7 @@ export const ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiFp = functio
          * @param {string} [modelName] 
          * @param {string} [modelType] 
          * @param {string} [operation] 
-         * @param {string} [status] 
+         * @param {string} [status] Optional status filter; multiple values may be separated by commas.
          * @param {string} [usageQuality] 
          * @param {string} [resolution] Optional trend bucket resolution: DAY or HOUR.
          * @param {string} [dimension] Optional per-bucket grouping: model, provider, or callerPlugin. Adds byDimension to each bucket.
@@ -863,7 +863,7 @@ export interface ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiGetAiUsa
     readonly operation?: string
 
     /**
-     * 
+     * Optional status filter; multiple values may be separated by commas.
      * @type {string}
      * @memberof ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiGetAiUsageBreakdown
      */
@@ -961,7 +961,7 @@ export interface ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiGetAiUsa
     readonly operation?: string
 
     /**
-     * 
+     * Optional status filter; multiple values may be separated by commas.
      * @type {string}
      * @memberof ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiGetAiUsageSummary
      */
@@ -1045,7 +1045,7 @@ export interface ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiListAiUs
     readonly operation?: string
 
     /**
-     * 
+     * Optional status filter; multiple values may be separated by commas.
      * @type {string}
      * @memberof ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiListAiUsageCalls
      */
@@ -1143,7 +1143,7 @@ export interface ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiListAiUs
     readonly operation?: string
 
     /**
-     * 
+     * Optional status filter; multiple values may be separated by commas.
      * @type {string}
      * @memberof ConsoleApiAifoundationHaloRunV1alpha1UsageStatisticsApiListAiUsageTrends
      */

@@ -1,4 +1,5 @@
 import type { UsageFilterState } from '@/composables/use-usage-filters'
+import { USAGE_FAILED_STATUS_VALUE } from '@/utils/usage'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
@@ -114,9 +115,9 @@ describe('UsageFilterBar', () => {
     const statusDropdown = wrapper.find('.filter-dropdown[data-label="状态"]')
     const failed = statusDropdown
       .findAll('button')
-      .find((button) => button.attributes('data-value') === 'FAILED')
+      .find((button) => button.attributes('data-value') === USAGE_FAILED_STATUS_VALUE)
     await failed!.trigger('click')
-    expect(wrapper.emitted('change')).toContainEqual([{ status: 'FAILED' }])
+    expect(wrapper.emitted('change')).toContainEqual([{ status: USAGE_FAILED_STATUS_VALUE }])
 
     const qualityDropdown = wrapper.find('.filter-dropdown[data-label="用量质量"]')
     const partial = qualityDropdown

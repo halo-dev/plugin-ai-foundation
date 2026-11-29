@@ -7,12 +7,16 @@ import static org.springdoc.webflux.core.fn.SpringdocRouteBuilder.route;
 
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -31,6 +35,7 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import run.halo.aifoundation.AiModelService;
 import run.halo.aifoundation.chat.GenerateTextRequest;
 import run.halo.aifoundation.chat.GenerateTextResult;
@@ -102,6 +107,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ModelConsoleEndpoint implements CustomEndpoint {
 
     private static final int MAX_NAME_GENERATION_ATTEMPTS = 10;
+    private static final int MAX_IMAGE_DIMENSION = 16384;
     private static final String CONSOLE_TEST_TOOL_NAME = "halo_test_info";
     private static final String CONSOLE_EXTERNAL_TEST_TOOL_NAME = "halo_external_test_info";
     private static final String CONSOLE_AGENT_PAGE_CONTEXT_TOOL_NAME = "get_current_page_context";
@@ -113,6 +119,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
     private final ReactiveExtensionClient client;
     private final AiModelService aiModelService;
     private final ModelConsoleModelValidator modelValidator;
+    private final ConcurrentHashMap<String, Sinks.Empty<Void>> modelWriteLocks = new ConcurrentHashMap<>();
 
     @Override
     public RouterFunction<ServerResponse> endpoint() {
@@ -348,32 +355,35 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
     }
 
     private Mono<ServerResponse> createModel(ServerRequest request) {
-        return request.bodyToMono(AiModel.class)
+        return requireBody(request.bodyToMono(AiModel.class))
                 .flatMap(model -> validateModel(model)
-                        .then(Mono.defer(() -> checkModelUniqueness(model, null)))
-                        .then(Mono.defer(() -> {
-                            if (model.getMetadata() == null) {
-                                model.setMetadata(new Metadata());
-                            }
-                            var providerName = model.getSpec().getProviderName();
-                            var modelId = model.getSpec().getModelId();
-                            return createWithGeneratedName(model, providerName, modelId, 0);
-                        })))
+                        .then(Mono.defer(() -> serializedModelWrite(
+                                model,
+                                () -> checkModelUniqueness(model, null).then(Mono.defer(() -> {
+                                    if (model.getMetadata() == null) {
+                                        model.setMetadata(new Metadata());
+                                    }
+                                    var providerName = model.getSpec().getProviderName();
+                                    var modelId = model.getSpec().getModelId();
+                                    return createWithGeneratedName(model, providerName, modelId, 0);
+                                }))))))
                 .flatMap(created -> ServerResponse.ok().bodyValue(created));
     }
 
     private Mono<ServerResponse> updateModel(ServerRequest request) {
         var name = request.pathVariable("name");
-        return request.bodyToMono(AiModel.class)
+        return requireBody(request.bodyToMono(AiModel.class))
                 .flatMap(model -> validateModel(model)
-                        .then(Mono.defer(() -> checkModelUniqueness(model, name)))
-                        .then(client.fetch(AiModel.class, name)
-                                .switchIfEmpty(Mono.error(
-                                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Model not found: " + name)))
-                                .flatMap(existing -> {
-                                    existing.setSpec(model.getSpec());
-                                    return client.update(existing);
-                                })))
+                        .then(Mono.defer(() -> serializedModelWrite(
+                                model,
+                                () -> checkModelUniqueness(model, name)
+                                        .then(client.fetch(AiModel.class, name)
+                                                .switchIfEmpty(Mono.error(new ResponseStatusException(
+                                                        HttpStatus.NOT_FOUND, "Model not found: " + name)))
+                                                .flatMap(existing -> {
+                                                    existing.setSpec(model.getSpec());
+                                                    return client.update(existing);
+                                                }))))))
                 .flatMap(updated -> ServerResponse.ok().bodyValue(updated));
     }
 
@@ -390,7 +400,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
         var modelName = request.pathVariable("name");
         log.info("testUiMessageChatStream: modelName={}", modelName);
 
-        return request.bodyToMono(TestUiMessageChatRequest.class)
+        return requireBody(request.bodyToMono(TestUiMessageChatRequest.class))
                 .flatMap(body -> validateTestUiMessageChatRequest(body).then(Mono.defer(() -> {
                     var cancellation = UIMessageCancellations.create();
                     return aiModelService
@@ -452,7 +462,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
         var modelName = request.pathVariable("name");
         log.info("testCompletionStream: modelName={}", modelName);
 
-        return request.bodyToMono(TestCompletionStreamRequest.class)
+        return requireBody(request.bodyToMono(TestCompletionStreamRequest.class))
                 .flatMap(body -> validateTestCompletionRequest(body).then(Mono.defer(() -> {
                     var generation = completionRequest(body).build();
                     return aiModelService
@@ -468,7 +478,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
         var modelName = request.pathVariable("name");
         log.info("testObjectStream: modelName={}", modelName);
 
-        return request.bodyToMono(TestObjectStreamRequest.class)
+        return requireBody(request.bodyToMono(TestObjectStreamRequest.class))
                 .flatMap(body -> validateTestObjectRequest(body).then(Mono.defer(() -> {
                     var generation = objectRequest(body).build();
                     return aiModelService
@@ -486,7 +496,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
     private Mono<ServerResponse> testEmbedding(ServerRequest request) {
         var modelName = request.pathVariable("name");
         log.info("testEmbedding: modelName={}", modelName);
-        return request.bodyToMono(TestEmbeddingRequest.class)
+        return requireBody(request.bodyToMono(TestEmbeddingRequest.class))
                 .flatMap(body -> validateTestEmbeddingRequest(body)
                         .then(aiModelService.embeddingModel(modelName))
                         .flatMap(model -> model.embed(EmbeddingRequest.builder()
@@ -504,7 +514,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
     private Mono<ServerResponse> testRerank(ServerRequest request) {
         var modelName = request.pathVariable("name");
         log.info("testRerank: modelName={}", modelName);
-        return request.bodyToMono(TestRerankRequest.class)
+        return requireBody(request.bodyToMono(TestRerankRequest.class))
                 .flatMap(body -> validateTestRerankRequest(body)
                         .then(aiModelService.rerankingModel(modelName))
                         .flatMap(model -> model.rerank(RerankRequest.builder()
@@ -520,7 +530,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
     private Mono<ServerResponse> testImageGeneration(ServerRequest request) {
         var modelName = request.pathVariable("name");
         log.info("testImageGeneration: modelName={}", modelName);
-        return request.bodyToMono(TestImageGenerationRequest.class)
+        return requireBody(request.bodyToMono(TestImageGenerationRequest.class))
                 .flatMap(body -> validateTestImageGenerationRequest(body)
                         .then(aiModelService.imageGenerationModel(modelName))
                         .flatMap(model -> model.generateImage(toGenerateImageRequest(body)))
@@ -531,7 +541,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
     private Mono<ServerResponse> testRagUiMessageStream(ServerRequest request) {
         var modelName = request.pathVariable("name");
         log.info("testRagUiMessageStream: modelName={}", modelName);
-        return request.bodyToMono(TestRagRequest.class)
+        return requireBody(request.bodyToMono(TestRagRequest.class))
                 .flatMap(body -> validateTestRagRequest(body).then(Mono.defer(() -> {
                     var cancellation = UIMessageCancellations.create();
                     var diagnostics = new RagTestDiagnostics(toRetrievedSources(body));
@@ -661,7 +671,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
                     .url(source.getUrl())
                     .content(source.getContent())
                     .score(source.getScore())
-                    .metadata(Map.copyOf(metadata))
+                    .metadata(immutableMetadata(metadata))
                     .usedForContext(source.getUsedForContext())
                     .visible(source.getVisible())
                     .build());
@@ -671,6 +681,10 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
 
     private static boolean consoleTestToolEnabled(ServerRequest request) {
         return request.queryParam("enableTestTool").map(Boolean::parseBoolean).orElse(false);
+    }
+
+    private static Map<String, Object> immutableMetadata(Map<String, Object> metadata) {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(metadata));
     }
 
     private static boolean consoleTestToolApprovalEnabled(ServerRequest request) {
@@ -1103,14 +1117,23 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
         if (request.getPrompt() == null || request.getPrompt().isBlank()) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "prompt must not be blank"));
         }
+        if (hasText(request.getSize())) {
+            try {
+                parsePixelSize(request.getSize().trim());
+            } catch (IllegalArgumentException e) {
+                return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage()));
+            }
+        }
         if (request.getN() != null && request.getN() <= 0) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "n must be positive"));
         }
-        if (request.getWidth() != null && request.getWidth() <= 0) {
-            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "width must be positive"));
+        if (request.getWidth() != null && (request.getWidth() <= 0 || request.getWidth() > MAX_IMAGE_DIMENSION)) {
+            return Mono.error(new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "width must be between 1 and " + MAX_IMAGE_DIMENSION));
         }
-        if (request.getHeight() != null && request.getHeight() <= 0) {
-            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "height must be positive"));
+        if (request.getHeight() != null && (request.getHeight() <= 0 || request.getHeight() > MAX_IMAGE_DIMENSION)) {
+            return Mono.error(new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "height must be between 1 and " + MAX_IMAGE_DIMENSION));
         }
         if (request.getMaxRetries() != null && request.getMaxRetries() < 0) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "maxRetries must not be negative"));
@@ -1249,8 +1272,9 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
             GenerateImageRequest.GenerateImageRequestBuilder builder, TestImageGenerationRequest request) {
         if (hasText(request.getSize())) {
             var size = request.getSize().trim();
-            if (size.matches("\\d+")) {
-                builder.size(Integer.parseInt(size));
+            var pixelSize = parsePixelSize(size);
+            if (pixelSize != null) {
+                builder.size(pixelSize[0], pixelSize[1]);
             } else {
                 builder.size(size);
             }
@@ -1261,6 +1285,32 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
         } else if (request.getWidth() != null) {
             builder.size(request.getWidth());
         }
+    }
+
+    private static int[] parsePixelSize(String value) {
+        if (value.matches("[+-]?\\d+")) {
+            var edge = parseImageDimension(value, "size");
+            return new int[] {edge, edge};
+        }
+        if (value.matches("[+-]?\\d+[xX][+-]?\\d+")) {
+            var parts = value.split("[xX]", -1);
+            return new int[] {parseImageDimension(parts[0], "size width"), parseImageDimension(parts[1], "size height")
+            };
+        }
+        return null;
+    }
+
+    private static int parseImageDimension(String value, String field) {
+        long parsed;
+        try {
+            parsed = Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(field + " must be an integer", e);
+        }
+        if (parsed <= 0 || parsed > MAX_IMAGE_DIMENSION) {
+            throw new IllegalArgumentException(field + " must be between 1 and " + MAX_IMAGE_DIMENSION);
+        }
+        return (int) parsed;
     }
 
     private static List<DataContent> toDataContents(List<TestMediaContent> media) {
@@ -1463,6 +1513,24 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
                 .switchIfEmpty(Mono.defer(() -> client.create(model)));
     }
 
+    private static <T> Mono<T> requireBody(Mono<T> body) {
+        return body.switchIfEmpty(
+                Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "request body is required")));
+    }
+
+    private <T> Mono<T> serializedModelWrite(AiModel model, Supplier<Mono<T>> action) {
+        var key = model.getSpec().getProviderName() + "\0" + model.getSpec().getModelId();
+        return Mono.defer(() -> {
+            var signal = Sinks.<Void>empty();
+            var previous = modelWriteLocks.put(key, signal);
+            var wait = previous == null ? Mono.<Void>empty() : previous.asMono().onErrorResume(error -> Mono.empty());
+            return wait.then(Mono.defer(action)).doFinally(ignored -> {
+                modelWriteLocks.remove(key, signal);
+                signal.tryEmitEmpty();
+            });
+        });
+    }
+
     private Mono<Void> validateModel(AiModel model) {
         return modelValidator.validate(model);
     }
@@ -1475,6 +1543,9 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
                         Queries.equal("spec.providerName", providerName), Queries.equal("spec.modelId", modelId)))
                 .build();
         return client.listAll(AiModel.class, listOptions, Sort.unsorted())
+                .filter(existing -> existing.getSpec() != null
+                        && Objects.equals(providerName, existing.getSpec().getProviderName())
+                        && Objects.equals(modelId, existing.getSpec().getModelId()))
                 .filter(existing -> excludeName == null
                         || !excludeName.equals(existing.getMetadata().getName()))
                 .next()
@@ -1926,7 +1997,7 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
                     .url(source.getUrl())
                     .content(source.getContent())
                     .score(source.getScore())
-                    .metadata(Map.copyOf(metadata))
+                    .metadata(immutableMetadata(metadata))
                     .usedForContext(source.getUsedForContext())
                     .visible(source.getVisible())
                     .build();

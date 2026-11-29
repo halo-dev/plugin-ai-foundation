@@ -24,7 +24,10 @@ public class RetrievedSource {
     private String content;
     /** Relevance score when supplied by the retriever or reranker. */
     private Double score;
-    /** Sanitized caller metadata. */
+    /**
+     * Sanitized caller metadata. Values may be {@code null}; null entries are preserved and serialized as JSON
+     * {@code null}.
+     */
     private Map<String, Object> metadata;
     /** Whether this source should be included in packed model context. */
     private Boolean usedForContext;

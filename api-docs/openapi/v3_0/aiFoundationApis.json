@@ -1423,6 +1423,7 @@
             "type" : "string"
           }
         }, {
+          "description" : "Optional status filter; multiple values may be separated by commas.",
           "in" : "query",
           "name" : "status",
           "schema" : {
@@ -1522,6 +1523,7 @@
             "type" : "string"
           }
         }, {
+          "description" : "Optional status filter; multiple values may be separated by commas.",
           "in" : "query",
           "name" : "status",
           "schema" : {
@@ -1692,6 +1694,7 @@
             "type" : "string"
           }
         }, {
+          "description" : "Optional status filter; multiple values may be separated by commas.",
           "in" : "query",
           "name" : "status",
           "schema" : {
@@ -1783,6 +1786,7 @@
             "type" : "string"
           }
         }, {
+          "description" : "Optional status filter; multiple values may be separated by commas.",
           "in" : "query",
           "name" : "status",
           "schema" : {

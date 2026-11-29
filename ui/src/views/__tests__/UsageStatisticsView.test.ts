@@ -91,6 +91,22 @@ afterEach(() => {
 })
 
 describe('usage automatic refresh', () => {
+  it('filters every terminal failure status when the failed KPI is clicked', async () => {
+    const { wrapper } = await mountView()
+    const failureStatuses = 'FAILED,TIMED_OUT,CANCELLED,ABANDONED'
+
+    wrapper.findComponent({ name: 'UsageKpiStrip' }).vm.$emit('filterFailed')
+    await flushPromises()
+    await flushPromises()
+
+    expect(api.getAiUsageSummary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: failureStatuses }),
+    )
+    expect(api.listAiUsageCalls).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: failureStatuses }),
+    )
+  })
+
   it.each(['trends', 'breakdown'] as const)(
     'waits for a slow %s query before starting another batch',
     async (kind) => {
