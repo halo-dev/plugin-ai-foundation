@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -381,6 +382,28 @@ class ProviderConsoleEndpointTest {
                 .isBadRequest();
     }
 
+    @Test
+    void create_emptyBody_returns400() {
+        webTestClient
+                .post()
+                .uri("/providers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
+    void update_emptyBody_returns400() {
+        webTestClient
+                .put()
+                .uri("/providers/openai-prod")
+                .contentType(MediaType.APPLICATION_JSON)
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
     // ---- delete ----
 
     @Test
@@ -429,6 +452,42 @@ class ProviderConsoleEndpointTest {
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+    }
+
+    @Test
+    void delete_partialModelFailure_returnsConflictWithDeletedAndFailedLists() {
+        var p = provider("openai-prod", "openai");
+        var first = model("openai-prod", "gpt-4");
+        var failing = model("openai-prod", "gpt-4-turbo");
+        var last = model("openai-prod", "gpt-4o");
+        when(client.fetch(AiProvider.class, "openai-prod")).thenReturn(Mono.just(p));
+        when(client.listAll(eq(AiModel.class), any(), isNull())).thenReturn(Flux.just(first, failing, last));
+        when(client.delete(first)).thenReturn(Mono.just(first));
+        when(client.delete(failing)).thenReturn(Mono.error(new IllegalStateException("delete failed")));
+        when(client.delete(last)).thenReturn(Mono.just(last));
+
+        webTestClient
+                .delete()
+                .uri("/providers/openai-prod")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.providerName")
+                .isEqualTo("openai-prod")
+                .jsonPath("$.providerDeleted")
+                .isEqualTo(false)
+                .jsonPath("$.deletedModels[0]")
+                .isEqualTo(first.getMetadata().getName())
+                .jsonPath("$.deletedModels[1]")
+                .isEqualTo(last.getMetadata().getName())
+                .jsonPath("$.failedModels[0].name")
+                .isEqualTo(failing.getMetadata().getName())
+                .jsonPath("$.failedModels[0].message")
+                .isEqualTo("delete failed");
+
+        verify(client, never()).delete(p);
+        verify(client).delete(last);
     }
 
     // ---- discover models ----
@@ -486,6 +545,66 @@ class ProviderConsoleEndpointTest {
                 .isEqualTo("embedding")
                 .jsonPath("$.models[1].adapterType")
                 .isEqualTo("openai-embedding");
+    }
+
+    @Test
+    void discoverModels_missingSpec_returns400() {
+        var provider = new AiProvider();
+        var metadata = new Metadata();
+        metadata.setName("broken");
+        provider.setMetadata(metadata);
+        when(client.fetch(AiProvider.class, "broken")).thenReturn(Mono.just(provider));
+
+        webTestClient
+                .get()
+                .uri("/providers/broken/discover-models")
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
+    void connectivity_unknownProviderType_returns400() {
+        var provider = provider("broken", "unknown-ai");
+        when(client.fetch(AiProvider.class, "broken")).thenReturn(Mono.just(provider));
+        when(secretResolver.resolveApiKey(isNull())).thenReturn(Mono.just("sk-test"));
+
+        webTestClient
+                .post()
+                .uri("/providers/broken/connectivity")
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
+    void connectivity_nullProviderType_returns400() {
+        var provider = provider("broken", null);
+        when(client.fetch(AiProvider.class, "broken")).thenReturn(Mono.just(provider));
+        when(secretResolver.resolveApiKey(isNull())).thenReturn(Mono.just("sk-test"));
+
+        webTestClient
+                .post()
+                .uri("/providers/broken/connectivity")
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
+    void connectivity_missingSpec_returns400() {
+        var provider = new AiProvider();
+        var metadata = new Metadata();
+        metadata.setName("broken");
+        provider.setMetadata(metadata);
+        when(client.fetch(AiProvider.class, "broken")).thenReturn(Mono.just(provider));
+
+        webTestClient
+                .post()
+                .uri("/providers/broken/connectivity")
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
     }
 
     // ---- helpers ----

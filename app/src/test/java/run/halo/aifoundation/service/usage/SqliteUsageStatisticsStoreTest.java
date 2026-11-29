@@ -168,6 +168,39 @@ class SqliteUsageStatisticsStoreTest {
     }
 
     @Test
+    void summaryAndBreakdownCountAllTerminalFailureStatusesAsFailures() {
+        store = createStore();
+        var at = Instant.parse("2026-08-10T10:00:00Z");
+        var statuses = java.util.List.of(
+                UsageStatus.SUCCEEDED,
+                UsageStatus.FAILED,
+                UsageStatus.TIMED_OUT,
+                UsageStatus.CANCELLED,
+                UsageStatus.ABANDONED);
+        for (int i = 0; i < statuses.size(); i++) {
+            var call = start("terminal-" + statuses.get(i), at.plusSeconds(i));
+            store.startCall(call);
+            store.finishCall(terminal(call, statuses.get(i), usage(1, 1)));
+        }
+        store.startCall(start("still-running", at.plusSeconds(10)));
+
+        var summary = store.summary(query("2026-08-10T00:00:00Z", "2026-08-11T00:00:00Z"), true);
+        assertThat(summary.callCount()).isEqualTo(6);
+        assertThat(summary.successCount()).isEqualTo(1);
+        assertThat(summary.failedCount()).isEqualTo(4);
+        assertThat(summary.inProgressCount()).isEqualTo(1);
+        assertThat(summary.successCount() + summary.failedCount() + summary.inProgressCount())
+                .isEqualTo(summary.callCount());
+
+        var breakdown =
+                store.breakdown(query("2026-08-10T00:00:00Z", "2026-08-11T00:00:00Z"), UsageBreakdownDimension.MODEL);
+        assertThat(breakdown.items()).singleElement().satisfies(item -> {
+            assertThat(item.callCount()).isEqualTo(6);
+            assertThat(item.failedCount()).isEqualTo(4);
+        });
+    }
+
+    @Test
     void aggregateReadsUseOneSnapshotDuringConcurrentWrite() throws Exception {
         var queries = new SnapshotBarrierQueryRepository();
         store = storeWithQueries(new UsageDatabasePaths(temporaryDirectory.resolve("plugins")), queries);
@@ -1175,17 +1208,12 @@ class SqliteUsageStatisticsStoreTest {
     }
 
     private static UsageCallTerminal terminal(UsageCallStart start, NormalizedUsage usage) {
+        return terminal(start, UsageStatus.SUCCEEDED, usage);
+    }
+
+    private static UsageCallTerminal terminal(UsageCallStart start, UsageStatus status, NormalizedUsage usage) {
         return new UsageCallTerminal(
-                start,
-                start.startedAt().plusMillis(100),
-                UsageStatus.SUCCEEDED,
-                null,
-                "actual-model",
-                1,
-                1,
-                0,
-                true,
-                usage);
+                start, start.startedAt().plusMillis(100), status, null, "actual-model", 1, 1, 0, true, usage);
     }
 
     private static NormalizedUsage usage(long input, long output) {
@@ -1207,7 +1235,7 @@ class SqliteUsageStatisticsStoreTest {
                 query.modelName(),
                 query.modelType(),
                 query.operation(),
-                status,
+                java.util.List.of(status),
                 query.usageQuality(),
                 query.resolution());
     }

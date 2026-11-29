@@ -2,6 +2,7 @@ package run.halo.aifoundation.service.usage;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import run.halo.aifoundation.service.observation.UsageQuality;
 import run.halo.aifoundation.service.observation.UsageStatus;
 
@@ -14,7 +15,7 @@ public record UsageQuery(
         String modelName,
         String modelType,
         String operation,
-        UsageStatus status,
+        List<UsageStatus> statuses,
         UsageQuality usageQuality,
         UsageTrendResolution resolution,
         ZoneId timeZone) {
@@ -28,7 +29,7 @@ public record UsageQuery(
             String modelName,
             String modelType,
             String operation,
-            UsageStatus status,
+            List<UsageStatus> statuses,
             UsageQuality usageQuality,
             UsageTrendResolution resolution) {
         this(
@@ -40,13 +41,14 @@ public record UsageQuery(
                 modelName,
                 modelType,
                 operation,
-                status,
+                statuses,
                 usageQuality,
                 resolution,
                 ZoneId.of("UTC"));
     }
 
     public UsageQuery {
+        statuses = statuses == null || statuses.isEmpty() ? null : List.copyOf(statuses);
         timeZone = timeZone == null ? ZoneId.of("UTC") : timeZone;
         if (from == null) {
             throw new IllegalArgumentException("from must not be null");

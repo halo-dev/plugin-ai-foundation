@@ -42,7 +42,7 @@ record UsageCursor(Instant startedAt, String id, String filterHash) {
             append(canonical, query.modelName());
             append(canonical, query.modelType());
             append(canonical, query.operation());
-            append(canonical, query.status());
+            append(canonical, query.statuses());
             append(canonical, query.usageQuality());
             append(canonical, query.resolution());
             append(canonical, query.timeZone());
