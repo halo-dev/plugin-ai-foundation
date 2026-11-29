@@ -93,6 +93,8 @@ export class Chat<METADATA = unknown> {
   private readonly consumedAutomaticContinuationKeys = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private activeAbortController?: AbortController
+  private requestSequence = 0
+  private activeRequestToken?: number
   private automaticStepCount = 0
   private hasPendingAutomaticContinuation = false
   private pendingAutomaticContinuationOptions?: ChatRequestOptions
@@ -188,7 +190,7 @@ export class Chat<METADATA = unknown> {
       trigger: 'regenerate-message',
       messageId,
       options,
-      requestMessages: messages,
+      requestMessages: messages.slice(0, keepUntil + 1),
     })
   }
 
@@ -348,7 +350,9 @@ export class Chat<METADATA = unknown> {
     requestMessages?: UIMessage<METADATA>[]
     reducerMessage?: UIMessage<METADATA>
   }) {
+    const requestToken = ++this.requestSequence
     const outcome = await this.consumeAssistantStream({
+      requestToken,
       reducerMessage: reducerMessage ?? { id: this.generateId(), role: 'assistant', parts: [] },
       createStream: (abortSignal) =>
         this.transport.sendMessages({
@@ -364,6 +368,9 @@ export class Chat<METADATA = unknown> {
         }),
     })
 
+    if (this.requestSequence !== requestToken) {
+      return
+    }
     if (this.status === 'ready' && !outcome.isAbort && !outcome.isError) {
       await this.maybeSendAutomatically(this.consumePendingAutomaticContinuationOptions(options))
     } else {
@@ -372,20 +379,24 @@ export class Chat<METADATA = unknown> {
   }
 
   private async consumeAssistantStream({
+    requestToken,
     reducerMessage,
     createStream,
   }: {
+    requestToken: number
     reducerMessage: UIMessage<METADATA>
     createStream: (abortSignal: AbortSignal) => Promise<AsyncIterable<UIMessageChunk>>
   }): Promise<{ isAbort: boolean; isError: boolean }> {
+    this.activeRequestToken = requestToken
+    this.activeAbortController?.abort()
+    const abortController = new AbortController()
+    this.activeAbortController = abortController
     this.setChatStatus('submitted')
     this.setChatError(undefined)
     this.toolCallbackFailure = undefined
     let isAbort = false
     let isError = false
     let hasStartedReadableStream = false
-    const abortController = new AbortController()
-    this.activeAbortController = abortController
     const reducer = createUIMessageReducer<METADATA>({
       message: reducerMessage,
       messageMetadataSchema: this.messageMetadataSchema,
@@ -395,9 +406,15 @@ export class Chat<METADATA = unknown> {
     try {
       const stream = await createStream(abortController.signal)
       for await (const chunk of stream) {
+        if (!this.isCurrentRequest(requestToken)) {
+          break
+        }
         this.applyAssistantChunk(reducer, chunk)
         hasStartedReadableStream = true
         this.setChatStatus('streaming')
+      }
+      if (!this.isCurrentRequest(requestToken)) {
+        return { isAbort: true, isError: false }
       }
       if (this.toolCallbackFailure) {
         isError = true
@@ -412,6 +429,9 @@ export class Chat<METADATA = unknown> {
         this.setChatStatus('ready')
       }
     } catch (error) {
+      if (!this.isCurrentRequest(requestToken)) {
+        return { isAbort: true, isError: false }
+      }
       if (isAbortError(error) || abortController.signal.aborted) {
         isAbort = true
         this.setChatStatus('ready')
@@ -432,15 +452,27 @@ export class Chat<METADATA = unknown> {
       if (this.activeAbortController === abortController) {
         this.activeAbortController = undefined
       }
-      await this.onFinish?.({
-        message: reducer.message,
-        messages: this.messages,
-        terminal: reducer.terminal,
-        isAbort,
-        isError,
-      })
+      if (this.isCurrentRequest(requestToken)) {
+        try {
+          await this.onFinish?.({
+            message: reducer.message,
+            messages: this.messages,
+            terminal: reducer.terminal,
+            isAbort,
+            isError,
+          })
+        } finally {
+          if (this.activeRequestToken === requestToken) {
+            this.activeRequestToken = undefined
+          }
+        }
+      }
     }
     return { isAbort, isError }
+  }
+
+  private isCurrentRequest(requestToken: number): boolean {
+    return this.activeRequestToken === requestToken
   }
 
   private applyAssistantChunk(

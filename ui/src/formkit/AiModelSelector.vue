@@ -155,20 +155,22 @@ const emptyText = computed(() => {
 })
 
 watch(
-  selectedModel,
-  (model) => {
+  [selectedValue, selectedModel],
+  ([value, model]) => {
+    if (!value) {
+      selectedModelSnapshot.value = undefined
+      return
+    }
     if (model) {
       selectedModelSnapshot.value = model
+      return
+    }
+    if (selectedModelSnapshot.value?.name !== value) {
+      selectedModelSnapshot.value = undefined
     }
   },
   { immediate: true },
 )
-
-watch(selectedValue, (value) => {
-  if (!value) {
-    selectedModelSnapshot.value = undefined
-  }
-})
 
 watch(isOpen, (open) => {
   if (!open) {

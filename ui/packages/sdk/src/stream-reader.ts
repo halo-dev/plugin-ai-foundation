@@ -201,16 +201,20 @@ function nextWithAbort<T>(
   if (!abortSignal) {
     return iterator.next()
   }
-  return Promise.race([
-    iterator.next(),
-    new Promise<IteratorResult<T>>((_, reject) => {
-      if (abortSignal.aborted) {
-        reject(abortError())
-        return
-      }
-      abortSignal.addEventListener('abort', () => reject(abortError()), { once: true })
-    }),
-  ])
+  let abortListener: (() => void) | undefined
+  const aborted = new Promise<IteratorResult<T>>((_, reject) => {
+    if (abortSignal.aborted) {
+      reject(abortError())
+      return
+    }
+    abortListener = () => reject(abortError())
+    abortSignal.addEventListener('abort', abortListener, { once: true })
+  })
+  return Promise.race([iterator.next(), aborted]).finally(() => {
+    if (abortListener) {
+      abortSignal.removeEventListener('abort', abortListener)
+    }
+  })
 }
 
 function throwIfAborted(abortSignal?: AbortSignal): void {

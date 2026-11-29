@@ -102,6 +102,7 @@ const {
   chatFiles,
   isStreaming,
   externalToolSubmittingKeys,
+  hasPendingToolInteraction,
   sendMessage,
   regenerate: handleRegenerate,
   handleToolApproval,
@@ -300,7 +301,10 @@ function distanceToConversationBottom(element: HTMLElement) {
             v-model="input"
             v-model:files="chatFiles"
             :is-streaming="isStreaming"
-            :disabled="!selectedModel"
+            :disabled="!selectedModel || hasPendingToolInteraction"
+            :placeholder="
+              hasPendingToolInteraction ? '请先处理待审批或待提交的工具结果' : undefined
+            "
             @send="sendMessage()"
             @stop="stopGeneration"
           />

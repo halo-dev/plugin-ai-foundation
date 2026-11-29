@@ -231,6 +231,17 @@ describe('AiModelSelector', () => {
     expect(wrapper.get('[role="combobox"]').text()).toContain('请选择模型')
   })
 
+  it('drops the stale model snapshot when the controlled value is not in the options', async () => {
+    const wrapper = mountSelector({ modelValue: 'deepseek-chat' })
+
+    expect(wrapper.get('[role="combobox"]').text()).toContain('DeepSeek Chat')
+
+    await wrapper.setProps({ modelValue: 'removed-model' })
+
+    expect(wrapper.get('[role="combobox"]').text()).toContain('removed-model')
+    expect(wrapper.get('[role="combobox"]').text()).not.toContain('DeepSeek Chat')
+  })
+
   it('keeps models missing required features selectable with a warning', async () => {
     const wrapper = mountSelector({ requiredFeatures: 'tool-call' })
 

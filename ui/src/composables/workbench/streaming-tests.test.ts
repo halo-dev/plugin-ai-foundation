@@ -1,6 +1,11 @@
 import { ModelOptionModelTypeEnum, type ModelOption } from '@/api/generated'
 import { useLanguageGenerationSettings } from '@/composables/workbench/use-language-generation-settings'
-import { EXAMPLE_PROMPTS, type WorkbenchMessage } from '@/utils/model-test-workbench'
+import {
+  EXAMPLE_PROMPTS,
+  createAssistantUIMessage,
+  createUserUIMessage,
+  type WorkbenchMessage,
+} from '@/utils/model-test-workbench'
 import { useChat } from '@halo-dev/ai-foundation-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, ref, shallowRef, type App } from 'vue'
@@ -166,6 +171,91 @@ describe('useChatWorkbench', () => {
 
     expect(chat.externalToolSubmittingKeys.value).toEqual([])
     expect(chatInstances[0].addToolOutput).toHaveBeenCalledTimes(1)
+    expect(chatInstances[0].addToolOutput).toHaveBeenCalledWith(
+      { toolCallId: 'call-1', output: { ok: true } },
+      { body: expect.objectContaining({ temperature: 0.7 }) },
+    )
+    expect(chatInstances[0].sendMessage).not.toHaveBeenCalled()
+    expect(target.state).toBe('done')
+  })
+
+  it('truncates local history when regenerating a middle assistant message', async () => {
+    const { result: chat } = withSetup(() => createChatWorkbench())
+    const firstUser: WorkbenchMessage = {
+      id: 'user-1',
+      role: 'user',
+      content: 'First',
+      uiMessage: createUserUIMessage('ui-user-1', 'First'),
+    }
+    const target: WorkbenchMessage = {
+      id: 'assistant-1',
+      role: 'assistant',
+      content: 'Old answer',
+      state: 'done',
+      uiMessage: {
+        id: 'ui-assistant-1',
+        role: 'ASSISTANT',
+        parts: [{ type: 'text', id: 'answer-1', text: 'Old answer' }],
+      },
+    }
+    const laterUser: WorkbenchMessage = {
+      id: 'user-2',
+      role: 'user',
+      content: 'Later',
+      uiMessage: createUserUIMessage('ui-user-2', 'Later'),
+    }
+    const laterAssistant: WorkbenchMessage = {
+      id: 'assistant-2',
+      role: 'assistant',
+      content: 'Later answer',
+      state: 'done',
+      uiMessage: createAssistantUIMessage('ui-assistant-2'),
+    }
+    chat.messages.value = [firstUser, target, laterUser, laterAssistant]
+
+    await chat.regenerate(1)
+
+    expect(chat.messages.value.map((message) => message.id)).toEqual([
+      'user-1',
+      'assistant-1',
+    ])
+    expect(chatInstances[0].regenerate).toHaveBeenCalledWith({
+      messageId: 'ui-assistant-1',
+      body: expect.objectContaining({ temperature: 0.7 }),
+    })
+    expect(chatInstances[0].setMessages).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: 'ui-user-1' }),
+      expect.objectContaining({ id: 'ui-assistant-1' }),
+    ])
+  })
+
+  it('blocks sending while a tool approval or external tool result is pending', async () => {
+    const { result: chat } = withSetup(() => createChatWorkbench())
+    chat.messages.value = [
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        content: '',
+        state: 'done',
+        toolEvents: [
+          {
+            id: 'approval-event',
+            type: 'tool-approval-request',
+            approvalId: 'approval-1',
+            approvalStatus: 'pending',
+            summary: 'approval',
+          },
+        ],
+      },
+    ]
+
+    expect(chat.hasPendingToolInteraction.value).toBe(true)
+
+    chat.input.value = 'New message'
+    await chat.sendMessage()
+
+    expect(chat.messages.value).toHaveLength(1)
+    expect(chatInstances[0].sendMessage).not.toHaveBeenCalled()
   })
 
   it('resumes an approved tool message with a new request id and stops it', async () => {
