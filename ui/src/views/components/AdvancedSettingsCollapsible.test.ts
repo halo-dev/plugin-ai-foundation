@@ -20,30 +20,31 @@ describe('AdvancedSettingsCollapsible', () => {
 
     expect(trigger.attributes('aria-expanded')).toBe('false')
     expect(contentId).toBeTruthy()
-    const content = wrapper.get('[data-state="closed"][hidden]')
+    const content = wrapper.get(`#${contentId}`)
+    expect(content.attributes('data-state')).toBe('closed')
     expect(content.attributes('id')).toBe(contentId)
-    expect(content.attributes('style')).toContain('display: none')
+    expect(content.attributes('hidden')).toBeDefined()
     expect(wrapper.find('[data-testid="advanced-field"]').exists()).toBe(true)
-    expect(wrapper.find('[data-state="closed"][hidden]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('来源：手动配置')
   })
 
   it('expands and collapses when clicked', async () => {
     const wrapper = mountCollapsible()
+    await flushPromises()
     const trigger = wrapper.get('button')
+    const content = wrapper.get(`#${trigger.attributes('aria-controls')}`)
 
     await trigger.trigger('click')
     await flushPromises()
     expect(trigger.attributes('aria-expanded')).toBe('true')
-    const content = wrapper.get('[data-state="open"]')
     expect(content.attributes('hidden')).toBeUndefined()
-    expect(content.attributes('style') || '').not.toContain('display: none')
+    expect(content.attributes('data-state')).toBe('open')
 
     await trigger.trigger('click')
     await flushPromises()
     expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.get('[data-state="closed"][hidden]').attributes('style')).toContain(
-      'display: none',
-    )
+    expect(content.attributes('hidden')).toBeDefined()
+    expect(content.attributes('data-state')).toBe('closed')
   })
 })
 
