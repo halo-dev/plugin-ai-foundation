@@ -1,3 +1,14 @@
 .af-dropdown-popper .v-popper__inner {
   padding: 0 !important;
 }
+
+.workbench-parameter-accordion .v-accordion-trigger {
+  padding: 0.5rem 0;
+  gap: 0.375rem;
+  color: rgb(30 41 59);
+  font-weight: 600;
+}
+
+.workbench-parameter-accordion .v-accordion-content-inner {
+  padding: 0;
+}
