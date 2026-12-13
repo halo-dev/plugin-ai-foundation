@@ -47,6 +47,7 @@ function inheritedNumber(value?: number) {
     <div v-for="field in tokenFields" :key="field.key">
       <FormKit
         type="number"
+        number="integer"
         :name="`constraint_${field.key}`"
         :label="field.label"
         min="1"
@@ -61,6 +62,7 @@ function inheritedNumber(value?: number) {
       <div v-for="field in reasoningNumbers" :key="field.key">
         <FormKit
           type="number"
+          number="integer"
           :name="`constraint_reasoning_${field.key}`"
           :label="field.label"
           :min="field.min"

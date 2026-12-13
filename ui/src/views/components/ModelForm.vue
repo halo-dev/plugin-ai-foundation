@@ -782,6 +782,7 @@ function sameJson(a: unknown, b: unknown) {
         />
         <FormKit
           type="number"
+          number="integer"
           name="imageGenerationMaxImagesPerCall"
           label="单次最大图片数"
           min="1"
