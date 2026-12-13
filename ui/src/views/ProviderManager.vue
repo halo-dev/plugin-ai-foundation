@@ -59,7 +59,7 @@ const activeRouteName = computed({
     </template>
   </VPageHeader>
 
-  <div class=":uno: p-2 pb-0 flex">
+  <div class=":uno: p-2 pb-0 overflow-x-auto">
     <SegmentedTabs
       v-model="activeRouteName"
       :tabs="tabs"

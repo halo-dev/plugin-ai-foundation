@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import UsageSegmented from '../UsageSegmented.vue'
 
 function mountSegmented(modelValue = 'a') {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  )
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
   return mount(UsageSegmented, {
     props: {
       modelValue,
@@ -29,19 +29,18 @@ describe('UsageSegmented', () => {
     await flushPromises()
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(3)
-    expect(buttons[1]!.attributes('aria-pressed')).toBe('true')
-    expect(buttons[0]!.attributes('aria-pressed')).toBe('false')
+    expect(buttons[1]!.attributes('aria-checked')).toBe('true')
+    expect(buttons[0]!.attributes('aria-checked')).toBe('false')
     await buttons[2]!.trigger('click')
     expect(wrapper.emitted('update:modelValue')).toEqual([['c']])
     vi.unstubAllGlobals()
   })
 
-  it('positions the thumb under the active option', async () => {
+  it('renders the selected option with the checked state', async () => {
     const wrapper = mountSegmented('a')
     await flushPromises()
-    const thumb = wrapper.find('.usage-segmented-thumb')
-    expect(thumb.exists()).toBe(true)
-    expect(thumb.isVisible()).toBe(true)
+    expect(wrapper.find('[role="radiogroup"]').attributes('aria-label')).toBeUndefined()
+    expect(wrapper.findAll('button')[0]!.attributes('data-state')).toBe('checked')
     vi.unstubAllGlobals()
   })
 })

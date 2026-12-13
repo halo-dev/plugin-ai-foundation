@@ -42,14 +42,16 @@ const testModeTabs: Tab[] = [
       <div
         class=":uno: flex flex-col gap-2 min-w-0 w-full sm:flex-row sm:flex-wrap sm:items-center"
       >
-        <SegmentedTabs
-          :model-value="mode"
-          :tabs="testModeTabs"
-          :disabled="disabled"
-          compact
-          aria-label="模型测试模式"
-          @update:model-value="$emit('update:mode', $event as WorkbenchTestMode)"
-        />
+        <div class=":uno: overflow-x-auto">
+          <SegmentedTabs
+            :model-value="mode"
+            :tabs="testModeTabs"
+            :disabled="disabled"
+            compact
+            aria-label="模型测试模式"
+            @update:model-value="$emit('update:mode', $event as WorkbenchTestMode)"
+          />
+        </div>
 
         <AiModelSelector
           :model-value="selectedModelName"

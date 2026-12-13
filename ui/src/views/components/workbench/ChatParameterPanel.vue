@@ -6,9 +6,8 @@ import {
   type LanguageParameter,
 } from '@/utils/model-parameter-support'
 import type { OutputMode, ReasoningEffort, ReasoningMode } from '@/utils/model-test-workbench'
-import { VSwitch } from '@halo-dev/components'
+import { VAccordion, VAccordionItem, VSwitch } from '@halo-dev/components'
 import { computed } from 'vue'
-import RiArrowRightSLine from '~icons/ri/arrow-right-s-line'
 import RiFlaskLine from '~icons/ri/flask-line'
 
 const props = defineProps<{
@@ -144,13 +143,15 @@ function updateNumberField(key: NumberField, value: string) {
     <p v-if="parameterError" role="alert" class=":uno: text-xs text-red-600 mb-3">
       {{ parameterError }}
     </p>
-    <details class=":uno: group border-b border-slate-200 last:border-b-0" open>
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        系统提示词
-      </summary>
+    <VAccordion
+      class=":uno: workbench-parameter-accordion"
+      type="multiple"
+      variant="plain"
+      chevron-position="left"
+      :default-value="['system-prompt', 'sampling']"
+    >
+    <VAccordionItem value="system-prompt">
+      <template #trigger>系统提示词</template>
       <div class=":uno: pb-3 pl-5">
         <textarea
           :value="systemPrompt"
@@ -160,16 +161,15 @@ function updateNumberField(key: NumberField, value: string) {
           @input="emit('update:systemPrompt', ($event.target as HTMLTextAreaElement).value)"
         />
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0" open>
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        <RiFlaskLine class=":uno: size-3.5" />
-        采样参数
-      </summary>
+    <VAccordionItem value="sampling">
+      <template #trigger>
+        <span class=":uno: flex gap-1.5 items-center">
+          <RiFlaskLine class=":uno: size-3.5" />
+          采样参数
+        </span>
+      </template>
       <div class=":uno: pb-3 pl-5 space-y-3">
         <div class=":uno: space-y-1">
           <div class=":uno: flex items-center justify-between">
@@ -266,15 +266,10 @@ function updateNumberField(key: NumberField, value: string) {
           仅作用于可重试的非流式 provider 调用，0 表示不重试
         </div>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        完整生成参数
-      </summary>
+    <VAccordionItem value="full-parameters">
+      <template #trigger>完整生成参数</template>
       <div class=":uno: pb-3 pl-5 gap-2 grid grid-cols-2">
         <label
           v-for="field in [
@@ -377,15 +372,10 @@ function updateNumberField(key: NumberField, value: string) {
           </select>
         </label>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        推理控制
-      </summary>
+    <VAccordionItem value="reasoning">
+      <template #trigger>推理控制</template>
       <div class=":uno: pb-3 pl-5 space-y-3">
         <div class=":uno: space-y-1">
           <label class=":uno: text-xs text-slate-600 font-medium">模式</label>
@@ -452,15 +442,10 @@ function updateNumberField(key: NumberField, value: string) {
           </select>
         </div>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        结构化输出
-      </summary>
+    <VAccordionItem value="structured-output">
+      <template #trigger>结构化输出</template>
       <div class=":uno: pb-3 pl-5 space-y-3">
         <div class=":uno: space-y-1">
           <label class=":uno: text-xs text-slate-600 font-medium">输出格式</label>
@@ -521,15 +506,10 @@ function updateNumberField(key: NumberField, value: string) {
           </div>
         </template>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        工具测试
-      </summary>
+    <VAccordionItem value="tools">
+      <template #trigger>工具测试</template>
       <div class=":uno: pb-3 pl-5">
         <div class=":uno: flex gap-2 items-center">
           <VSwitch
@@ -602,15 +582,10 @@ function updateNumberField(key: NumberField, value: string) {
           halo_agent_test_action，并由工作台前端自动回填工具结果。
         </div>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        Headers
-      </summary>
+    <VAccordionItem value="headers">
+      <template #trigger>Headers</template>
       <div class=":uno: pb-3 pl-5">
         <textarea
           :value="chatHeadersText"
@@ -626,6 +601,7 @@ function updateNumberField(key: NumberField, value: string) {
           {{ chatHeadersError || '请求级 headers，当前 provider 不支持时会返回 warning 或错误' }}
         </div>
       </div>
-    </details>
+    </VAccordionItem>
+    </VAccordion>
   </div>
 </template>

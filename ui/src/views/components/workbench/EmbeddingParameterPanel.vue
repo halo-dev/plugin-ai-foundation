@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import RiArrowRightSLine from '~icons/ri/arrow-right-s-line'
+import { VAccordion, VAccordionItem } from '@halo-dev/components'
 
 defineProps<{
   embeddingDimensions?: number
@@ -41,13 +41,15 @@ function updateNumberField(key: NumberField, value: string) {
 
 <template>
   <div>
-    <details class=":uno: group border-b border-slate-200 last:border-b-0" open>
-      <summary
-        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        嵌入参数
-      </summary>
+    <VAccordion
+      class=":uno: workbench-parameter-accordion"
+      type="single"
+      variant="plain"
+      chevron-position="left"
+      default-value="embedding"
+    >
+    <VAccordionItem value="embedding">
+      <template #trigger>嵌入参数</template>
       <div class=":uno: pb-3 pl-5 space-y-3">
         <div class=":uno: gap-2 grid grid-cols-2">
           <div class=":uno: space-y-1">
@@ -114,7 +116,8 @@ function updateNumberField(key: NumberField, value: string) {
           </div>
         </div>
       </div>
-    </details>
+    </VAccordionItem>
+    </VAccordion>
 
   </div>
 </template>
