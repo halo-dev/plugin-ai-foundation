@@ -489,6 +489,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .ai-markdown :deep(*) {
   max-width: 100%;
 }
@@ -608,5 +609,6 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
 .ai-markdown :deep(h4) {
   font-size: 0.875rem;
+}
 }
 </style>

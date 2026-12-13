@@ -174,6 +174,7 @@ function durationClass(call: UsageCallItem) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-table {
   width: 100%;
   border-collapse: collapse;
@@ -270,5 +271,6 @@ function durationClass(call: UsageCallItem) {
   .usage-ellipsis {
     max-width: 140px;
   }
+}
 }
 </style>

@@ -177,6 +177,7 @@ function entryShare(entry: UsageRankEntry) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-rank {
   display: flex;
   flex-direction: column;
@@ -251,5 +252,6 @@ function entryShare(entry: UsageRankEntry) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
 }
 </style>

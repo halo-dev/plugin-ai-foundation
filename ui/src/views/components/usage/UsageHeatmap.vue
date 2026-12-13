@@ -128,6 +128,7 @@ watch(() => props.points, scrollToLatest)
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-heat {
   display: grid;
   grid-template-columns: auto repeat(53, minmax(0, 1fr));
@@ -185,5 +186,6 @@ watch(() => props.points, scrollToLatest)
 }
 .usage-heat-cell.l4 {
   background: #4CCBA0;
+}
 }
 </style>

@@ -132,6 +132,7 @@ const breakdown = computed(() => [
   </div>
 </template>
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-call-details {
   border-top: 1px solid #e5e7eb;
   background: #f9fafb;
@@ -300,5 +301,6 @@ const breakdown = computed(() => [
   .usage-technical-details summary > span {
     display: none;
   }
+}
 }
 </style>

@@ -207,9 +207,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-page {
   width: 100%;
   max-width: 1600px;
   margin-inline: auto;
+}
 }
 </style>

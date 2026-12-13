@@ -207,6 +207,7 @@ function updateLevel(index: number, value: unknown) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .decision-question-editor :deep(textarea.decision-description-input) {
   field-sizing: content;
   min-height: 34px;
@@ -234,5 +235,6 @@ function updateLevel(index: number, value: unknown) {
 .decision-row-remove:focus-visible {
   outline: 2px solid #64748b;
   outline-offset: 2px;
+}
 }
 </style>

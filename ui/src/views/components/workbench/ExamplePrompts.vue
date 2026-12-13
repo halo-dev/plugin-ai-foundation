@@ -78,7 +78,9 @@ const iconMap: Record<string, typeof RiQuillPenLine> = {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .example-prompts-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
 }
 </style>

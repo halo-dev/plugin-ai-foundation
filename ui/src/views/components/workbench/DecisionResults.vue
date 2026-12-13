@@ -143,6 +143,7 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .decision-probability {
   display: block;
   width: 100%;
@@ -181,5 +182,6 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
 
 .decision-result-diagnostics[open] > summary > svg {
   transform: rotate(90deg);
+}
 }
 </style>

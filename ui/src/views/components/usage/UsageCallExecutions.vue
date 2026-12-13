@@ -95,6 +95,7 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
   </section>
 </template>
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-executions-heading {
   display: flex;
   align-items: center;
@@ -185,5 +186,6 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
   .usage-execution-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 }
 </style>

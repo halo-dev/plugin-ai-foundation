@@ -255,6 +255,7 @@ function update(patch: Partial<UsageFilterState>) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-filter-more {
   height: 32px;
 }
@@ -276,5 +277,6 @@ function update(patch: Partial<UsageFilterState>) {
 }
 .usage-feature-input[aria-invalid='true'] {
   border-color: #fca5a5;
+}
 }
 </style>

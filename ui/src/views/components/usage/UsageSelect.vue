@@ -127,6 +127,7 @@ function moveFocus(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-select-trigger {
   display: flex;
   align-items: center;
@@ -233,5 +234,6 @@ function moveFocus(event: KeyboardEvent) {
   width: 14px;
   flex-shrink: 0;
   color: #374151;
+}
 }
 </style>

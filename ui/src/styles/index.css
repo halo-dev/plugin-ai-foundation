@@ -1,3 +1,5 @@
+@layer halo-plugins.ai-foundation {
 .af-dropdown-popper .v-popper__inner {
   padding: 0 !important;
+}
 }
