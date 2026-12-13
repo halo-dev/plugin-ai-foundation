@@ -10,6 +10,7 @@ const OUT_DIR_DEV = '../app/build/resources/main/ui'
 export default viteConfig({
   manifestPath: MANIFEST_PATH,
   format: 'esm',
+  targetHaloVersion: '2.28.0',
   vite: ({ mode }) => {
     return {
       resolve: {
