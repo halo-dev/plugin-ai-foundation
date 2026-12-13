@@ -49,7 +49,7 @@ function updateLevel(index: number, value: unknown) {
 
 <template>
   <div class=":uno: decision-question-editor min-w-0 space-y-4">
-    <div class=":uno: grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class=":uno: gap-4 grid grid-cols-1 sm:grid-cols-2">
       <FormKit
         type="text"
         label="问题标识"
@@ -84,11 +84,11 @@ function updateLevel(index: number, value: unknown) {
       v-if="question.type === DecisionQuestionTypeEnum.Choice"
       class=":uno: min-w-0 space-y-2"
     >
-      <legend class=":uno: mb-2 text-sm text-slate-700 font-medium">候选选项</legend>
+      <legend class=":uno: text-sm text-slate-700 font-medium mb-2">候选选项</legend>
       <div
         v-for="(option, optionIndex) in question.options"
         :key="optionIndex"
-        class=":uno: grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_2.25rem] items-start gap-2"
+        class=":uno: gap-2 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_2.25rem] items-start"
       >
         <FormKit
           type="text"
@@ -113,7 +113,7 @@ function updateLevel(index: number, value: unknown) {
         <VButton
           ghost
           size="sm"
-          class=":uno: decision-row-remove !size-9 !p-0"
+          class=":uno: decision-row-remove !p-0 !size-9"
           :disabled="disabled"
           :aria-label="`删除选项 ${optionIndex + 1}`"
           title="删除选项"
@@ -142,13 +142,13 @@ function updateLevel(index: number, value: unknown) {
       v-else-if="question.type === DecisionQuestionTypeEnum.Score"
       class=":uno: min-w-0 space-y-2"
     >
-      <legend class=":uno: mb-2 text-sm text-slate-700 font-medium">评分等级</legend>
+      <legend class=":uno: text-sm text-slate-700 font-medium mb-2">评分等级</legend>
       <div
         v-for="(level, levelIndex) in question.levels"
         :key="levelIndex"
-        class=":uno: grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-start gap-2"
+        class=":uno: gap-2 grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-start"
       >
-        <span class=":uno: pt-2 text-center text-sm text-slate-500 tabular-nums">
+        <span class=":uno: text-sm text-slate-500 pt-2 text-center tabular-nums">
           {{ levelIndex }}
         </span>
         <FormKit
@@ -165,7 +165,7 @@ function updateLevel(index: number, value: unknown) {
         <VButton
           ghost
           size="sm"
-          class=":uno: decision-row-remove !size-9 !p-0"
+          class=":uno: decision-row-remove !p-0 !size-9"
           :disabled="disabled"
           :aria-label="`删除等级 ${levelIndex}`"
           title="删除等级"
@@ -191,7 +191,7 @@ function updateLevel(index: number, value: unknown) {
       <p class=":uno: text-xs text-slate-500 leading-relaxed">按从低到高排列，结果可以是小数。</p>
     </fieldset>
 
-    <div class=":uno: border-t border-slate-100 pt-4">
+    <div class=":uno: pt-4 border-t border-slate-100">
       <VButton
         ghost
         size="sm"
@@ -223,17 +223,17 @@ function updateLevel(index: number, value: unknown) {
 }
 
 .decision-row-remove {
-  color: #64748b;
+  color: var(--ui-color-foreground-muted);
   transition: color 150ms, background-color 150ms;
 }
 
 .decision-row-remove:not(:disabled):hover {
-  color: #dc2626;
-  background-color: #fef2f2 !important;
+  color: var(--ui-color-danger);
+  background-color: var(--ui-color-danger-soft) !important;
 }
 
 .decision-row-remove:focus-visible {
-  outline: 2px solid #64748b;
+  outline: 2px solid var(--ui-color-ring);
   outline-offset: 2px;
 }
 }

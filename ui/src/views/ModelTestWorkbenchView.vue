@@ -236,7 +236,7 @@ function distanceToConversationBottom(element: HTMLElement) {
 </script>
 
 <template>
-  <div class=":uno: h-[calc(100vh-7.5rem)] min-h-[34rem] bg-[#eef3f7] p-2">
+  <div class=":uno: p-2 bg-background h-[calc(100vh-7.5rem)] min-h-[34rem]">
     <VLoading v-if="isLoading" />
 
     <VEmpty
@@ -257,10 +257,10 @@ function distanceToConversationBottom(element: HTMLElement) {
 
     <div
       v-else
-      class=":uno: grid grid-cols-1 h-full min-h-0 overflow-hidden border border-slate-200/80 rounded-lg bg-white"
+      class=":uno: border border-slate-200/80 rounded-lg bg-white grid grid-cols-1 h-full min-h-0 overflow-hidden"
       :class="{ ':uno: lg:grid-cols-[minmax(0,1fr)_23rem]': testMode !== 'decision' }"
     >
-      <section class=":uno: min-h-0 min-w-0 flex flex-col bg-[#f8fafc]">
+      <section class=":uno: bg-surface-subtle flex flex-col min-h-0 min-w-0">
         <WorkbenchToolbar
           v-model:mode="testMode"
           v-model:selected-model-name="selectedModelName"
@@ -275,7 +275,7 @@ function distanceToConversationBottom(element: HTMLElement) {
         <template v-if="testMode === 'chat'">
           <div
             ref="conversation"
-            class=":uno: min-h-0 flex-1 overflow-y-auto bg-[#f8fafc] px-4 py-5"
+            class=":uno: px-4 py-5 bg-surface-subtle flex-1 min-h-0 overflow-y-auto"
             @scroll.passive="handleConversationScroll"
           >
             <ExamplePrompts v-if="!messages.length" @select="handleExampleSelect" />
@@ -317,23 +317,23 @@ function distanceToConversationBottom(element: HTMLElement) {
             @run="runEmbeddingTest"
           />
 
-          <div class=":uno: border-t border-slate-200 bg-white/95 px-4 py-3">
+          <div class=":uno: px-4 py-3 border-t border-slate-200 bg-white/95">
             <div class=":uno: mx-auto max-w-5xl">
               <div
-                class=":uno: relative flex-1 border border-slate-200 rounded-lg bg-slate-50 shadow-inner transition-colors focus-within:border-teal-400 focus-within:bg-white focus-within:ring-3 focus-within:ring-teal-500/10"
+                class=":uno: border border-slate-200 rounded-lg bg-slate-50 flex-1 shadow-inner transition-colors relative focus-within:border-teal-400 focus-within:bg-white focus-within:ring-3 focus-within:ring-teal-500/10"
               >
                 <textarea
                   v-model="embeddingInputs"
                   rows="3"
                   placeholder="每行一段需要向量化的文本... (Cmd/Ctrl + Enter 发送)"
-                  class=":uno: min-h-20 w-[calc(100%-4.5rem)] resize-none text-sm text-slate-900 leading-relaxed outline-none !border-none !bg-transparent !px-4 !py-3 placeholder:text-slate-400"
+                  class=":uno: text-sm text-slate-900 leading-relaxed outline-none min-h-20 w-[calc(100%-4.5rem)] resize-none placeholder:text-slate-400 !px-4 !py-3 !border-none !bg-transparent"
                   :disabled="!selectedModel || isEmbeddingTesting"
                   @keydown="handleEmbeddingKeydown"
                 />
-                <div class=":uno: absolute bottom-2 right-2 flex items-end gap-3">
+                <div class=":uno: flex gap-3 items-end bottom-2 right-2 absolute">
                   <div
                     v-if="embeddingInputs.length"
-                    class=":uno: pointer-events-none text-[11px] text-slate-400"
+                    class=":uno: text-[11px] text-slate-400 pointer-events-none"
                   >
                     {{ embeddingInputs.length }}
                   </div>

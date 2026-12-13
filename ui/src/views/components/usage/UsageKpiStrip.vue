@@ -121,14 +121,14 @@ const PERCENT_FORMAT = { style: 'percent', maximumFractionDigits: 1 } as const
   padding: 11px 15px 10px;
 }
 .usage-kpi + .usage-kpi {
-  border-left: 1px solid #f3f4f6;
+  border-left: 1px solid var(--ui-color-border);
 }
 @media (max-width: 1023px) {
   .usage-kpi:nth-child(3) {
     border-left: 0;
   }
   .usage-kpi:nth-child(n + 3) {
-    border-top: 1px solid #f3f4f6;
+    border-top: 1px solid var(--ui-color-border);
   }
 }
 @media (max-width: 1023px) and (min-width: 640px) {
@@ -138,14 +138,14 @@ const PERCENT_FORMAT = { style: 'percent', maximumFractionDigits: 1 } as const
 }
 .usage-kpi-label {
   font-size: 11px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 .usage-kpi-value {
   margin-top: 2px;
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -154,7 +154,7 @@ const PERCENT_FORMAT = { style: 'percent', maximumFractionDigits: 1 } as const
 .usage-kpi-sub {
   margin-top: 3px;
   font-size: 11px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -164,26 +164,26 @@ const PERCENT_FORMAT = { style: 'percent', maximumFractionDigits: 1 } as const
   border: 0;
   background: transparent;
   font-size: inherit;
-  color: #dc2626;
+  color: var(--ui-color-danger);
   cursor: pointer;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
 .usage-kpi-link:hover {
-  color: #b91c1c;
+  color: var(--ui-color-danger-strong);
 }
 .usage-kpi-meter {
   height: 5px;
   margin-top: 8px;
   border-radius: 3px;
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
   overflow: hidden;
 }
 .usage-kpi-meter i {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: #4ccba0;
+  background: var(--ui-color-primary);
 }
 }
 </style>

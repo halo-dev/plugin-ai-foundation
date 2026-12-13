@@ -37,10 +37,10 @@ const testModeTabs: Tab[] = [
 </script>
 
 <template>
-  <header class=":uno: border-b border-slate-200/80 bg-white px-4 py-3">
+  <header class=":uno: px-4 py-3 border-b border-slate-200/80 bg-white">
     <div class=":uno: flex flex-col gap-3 xl:flex-row xl:items-center">
       <div
-        class=":uno: min-w-0 w-full flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
+        class=":uno: flex flex-col gap-2 min-w-0 w-full sm:flex-row sm:flex-wrap sm:items-center"
       >
         <SegmentedTabs
           :model-value="mode"
@@ -60,14 +60,14 @@ const testModeTabs: Tab[] = [
           placeholder="选择测试模型"
           search-placeholder="搜索模型..."
           full-width
-          class=":uno: min-w-[13rem] flex-1 !py-0"
+          class=":uno: flex-1 min-w-[13rem] !py-0"
           @update:model-value="$emit('update:selectedModelName', $event)"
         />
 
-        <div class=":uno: flex flex-none items-center gap-1">
+        <div class=":uno: flex flex-none gap-1 items-center">
           <button
             type="button"
-            class=":uno: group size-9 inline-flex items-center justify-center border border-slate-200 rounded-lg bg-white text-slate-500 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+            class=":uno: group text-slate-500 border border-slate-200 rounded-lg bg-white inline-flex size-9 shadow-sm transition-colors items-center justify-center hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50"
             v-tooltip="`刷新模型`"
             @click="$emit('refresh')"
           >
@@ -76,7 +76,7 @@ const testModeTabs: Tab[] = [
           <button
             v-if="mode === 'chat'"
             type="button"
-            class=":uno: group size-9 inline-flex items-center justify-center border border-slate-200 rounded-lg bg-white text-slate-500 shadow-sm transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            class=":uno: group text-slate-500 border border-slate-200 rounded-lg bg-white inline-flex size-9 shadow-sm transition-colors items-center justify-center hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50"
             v-tooltip="`清空会话`"
             @click="$emit('clear')"
           >

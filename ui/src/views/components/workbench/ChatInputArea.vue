@@ -100,10 +100,10 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <div class=":uno: border-t border-slate-200 bg-white px-4 py-3">
+  <div class=":uno: px-4 py-3 border-t border-slate-200 bg-white">
     <div class=":uno: mx-auto max-w-5xl">
       <div
-        class=":uno: relative flex-1 border border-slate-200 rounded-lg bg-slate-50 shadow-inner transition-colors focus-within:border-teal-400 focus-within:bg-white focus-within:ring-3 focus-within:ring-teal-500/10"
+        class=":uno: border border-slate-200 rounded-lg bg-slate-50 flex-1 shadow-inner transition-colors relative focus-within:border-teal-400 focus-within:bg-white focus-within:ring-3 focus-within:ring-teal-500/10"
       >
         <input
           ref="fileInputRef"
@@ -115,17 +115,17 @@ defineExpose({ focus })
         />
         <div
           v-if="selectedFiles.length"
-          class=":uno: flex flex-wrap gap-1.5 border-b border-slate-200 px-3 py-2"
+          class=":uno: px-3 py-2 border-b border-slate-200 flex flex-wrap gap-1.5"
         >
           <span
             v-for="(file, index) in selectedFiles"
             :key="file.fileId || file.id"
-            class=":uno: max-w-full inline-flex items-center gap-1.5 rounded-md bg-white text-xs text-slate-700 ring-1 ring-slate-200 !px-2 !py-1"
+            class=":uno: text-xs text-slate-700 rounded-md bg-white inline-flex gap-1.5 max-w-full ring-1 ring-slate-200 items-center !px-2 !py-1"
           >
             <span class=":uno: max-w-48 truncate">{{ file.title || file.fileId || file.id }}</span>
             <button
               type="button"
-              class=":uno: inline-flex text-slate-400 hover:text-rose-500"
+              class=":uno: text-slate-400 inline-flex hover:text-rose-500"
               @click="removeFile(index)"
             >
               <RiCloseLine class=":uno: size-3" />
@@ -137,22 +137,22 @@ defineExpose({ focus })
           :value="modelValue"
           rows="1"
           :placeholder="placeholder || '输入消息... (Cmd/Ctrl + Enter 发送)'"
-          class=":uno: w-full resize-none text-sm text-slate-900 leading-relaxed outline-none !border-none !bg-transparent !py-3 !pl-12 !pr-20 placeholder:text-slate-400"
+          class=":uno: text-sm text-slate-900 leading-relaxed outline-none w-full resize-none placeholder:text-slate-400 !py-3 !pl-12 !pr-20 !border-none !bg-transparent"
           :disabled="disabled || isStreaming"
           @input="onInput"
           @keydown="handleKeydown"
         />
         <VButton
           type="default"
-          class=":uno: absolute bottom-2 left-2 h-8 w-8 !rounded-md !p-0"
+          class=":uno: h-8 w-8 bottom-2 left-2 absolute !p-0 !rounded-md"
           :loading="isReadingFiles"
           :disabled="disabled || isStreaming"
           @click="openFilePicker"
         >
           <RiAttachment2 class=":uno: size-4" />
         </VButton>
-        <div class=":uno: absolute bottom-2 right-2 flex items-end gap-3">
-          <div v-if="modelValue.length" class=":uno: pointer-events-none text-[11px] text-slate-400">
+        <div class=":uno: flex gap-3 items-end bottom-2 right-2 absolute">
+          <div v-if="modelValue.length" class=":uno: text-[11px] text-slate-400 pointer-events-none">
             {{ modelValue.length }}
           </div>
           <VButton v-if="isStreaming" type="secondary" size="sm" @click="emit('stop')">
@@ -175,7 +175,7 @@ defineExpose({ focus })
           </VButton>
         </div>
       </div>
-      <div v-if="fileError" class=":uno: mt-1 text-xs text-rose-600">{{ fileError }}</div>
+      <div v-if="fileError" class=":uno: text-xs text-rose-600 mt-1">{{ fileError }}</div>
     </div>
   </div>
 </template>

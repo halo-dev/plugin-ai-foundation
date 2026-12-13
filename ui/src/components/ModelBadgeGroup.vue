@@ -19,7 +19,7 @@ const features = computed(() => props.model.spec.features || [])
 
 <template>
   <div
-    class=":uno: flex flex-wrap items-center gap-1.5"
+    class=":uno: flex flex-wrap gap-1.5 items-center"
     :class="{ ':uno: justify-end': align === 'end' }"
   >
     <VTag>{{ modelTypeLabel(model.spec.modelType) }}</VTag>

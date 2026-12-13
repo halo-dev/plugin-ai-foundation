@@ -70,7 +70,7 @@ function durationClass(call: UsageCallItem) {
 
 <template>
   <div>
-    <div v-if="error" class=":uno: flex flex-col items-center gap-3 py-10">
+    <div v-if="error" class=":uno: py-10 flex flex-col gap-3 items-center">
       <span class=":uno: text-sm text-gray-500">调用历史加载失败</span
       ><VButton size="sm" @click="emit('retry')">重试</VButton>
     </div>
@@ -137,7 +137,7 @@ function durationClass(call: UsageCallItem) {
                 >
               </td>
               <td>
-                <div class=":uno: flex items-center gap-1">
+                <div class=":uno: flex gap-1 items-center">
                   <VStatusDot
                     :state="usageStatusState(call.status)"
                     :text="usageStatusLabel(call.status)"
@@ -147,7 +147,7 @@ function durationClass(call: UsageCallItem) {
                     v-tooltip="'调用记录不完整'"
                     role="img"
                     aria-label="调用记录不完整"
-                    class=":uno: size-3.5 shrink-0 text-orange-600"
+                    class=":uno: text-orange-600 shrink-0 size-3.5"
                   />
                 </div>
               </td>
@@ -160,7 +160,7 @@ function durationClass(call: UsageCallItem) {
           </tbody>
         </table>
       </div>
-      <div v-if="!loading" class=":uno: flex items-center justify-center gap-3 px-5 py-4">
+      <div v-if="!loading" class=":uno: px-5 py-4 flex gap-3 items-center justify-center">
         <span v-if="hasNextPage" class=":uno: text-xs text-gray-400"
           >已加载 {{ items.length }} 条</span
         >
@@ -186,17 +186,17 @@ function durationClass(call: UsageCallItem) {
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   text-align: left;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--ui-color-border);
   white-space: nowrap;
-  background: #f9fafb;
+  background: var(--ui-color-surface-subtle);
 }
 .usage-table td {
   padding: 6px 9px;
-  border-top: 1px solid #f3f4f6;
+  border-top: 1px solid var(--ui-color-border);
   white-space: nowrap;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 .usage-table tbody:first-of-type td {
   border-top: 0;
@@ -211,42 +211,42 @@ function durationClass(call: UsageCallItem) {
 }
 .usage-strong {
   font-weight: 500;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 .usage-row {
   cursor: pointer;
 }
 .usage-row:hover {
-  background: #f9fafb;
+  background: var(--ui-color-surface-subtle);
 }
 .usage-row:focus-visible {
-  outline: 2px solid #9ca3af;
+  outline: 2px solid var(--ui-color-ring);
   outline-offset: -2px;
 }
 .usage-row.is-open {
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
 }
 .usage-row.is-failed .usage-strong {
-  color: #dc2626;
+  color: var(--ui-color-danger);
 }
 .usage-duration-is-fast {
-  color: #059669;
+  color: var(--ui-color-success-strong);
 }
 .usage-duration-is-slow {
-  color: #b45309;
+  color: var(--ui-color-warning-strong);
 }
 .usage-duration-is-long {
-  color: #dc2626;
+  color: var(--ui-color-danger);
 }
 .usage-detail-row td {
   padding: 0;
-  background: #f9fafb;
+  background: var(--ui-color-surface-subtle);
   white-space: normal;
 }
 .usage-skel-bar {
   height: 14px;
   border-radius: 4px;
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
   animation: usage-skel-pulse 1.2s ease-in-out infinite;
 }
 @keyframes usage-skel-pulse {

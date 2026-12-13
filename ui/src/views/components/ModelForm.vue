@@ -653,7 +653,7 @@ function sameJson(a: unknown, b: unknown) {
     />
 
     <AdvancedSettingsCollapsible v-if="!isDecisionModel" title="参数映射">
-      <p class=":uno: mb-3 text-xs text-gray-500">
+      <p class=":uno: text-xs text-gray-500 mb-3">
         未配置的参数使用供应商覆盖、模型目录和内置默认值。
       </p>
       <ParameterMappingFields

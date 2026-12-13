@@ -92,7 +92,7 @@ onBeforeUnmount(() => observer?.disconnect())
   display: inline-flex;
   padding: 2px;
   border-radius: 7px;
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
 }
 .usage-segmented-thumb {
   position: absolute;
@@ -100,10 +100,8 @@ onBeforeUnmount(() => observer?.disconnect())
   left: 2px;
   height: calc(100% - 4px);
   border-radius: 5px;
-  background: #fff;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.12),
-    0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  background: var(--ui-color-surface);
+  box-shadow: var(--ui-shadow-sm), 0 0 0 0.5px var(--ui-color-border);
   transition:
     transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
     width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -117,19 +115,19 @@ onBeforeUnmount(() => observer?.disconnect())
   border-radius: 5px;
   background: transparent;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   cursor: pointer;
   white-space: nowrap;
   transition: color 0.15s;
 }
 .usage-segmented-option:hover {
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 .usage-segmented-option[data-state='on'] {
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 .usage-segmented-option:focus-visible {
-  outline: 2px solid #9ca3af;
+  outline: 2px solid var(--ui-color-ring);
   outline-offset: 1px;
 }
 }

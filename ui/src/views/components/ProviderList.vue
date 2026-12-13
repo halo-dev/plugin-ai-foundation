@@ -29,17 +29,17 @@ watch(
 
 <template>
   <div
-    class=":uno: rounded-base h-full flex flex-col overflow-hidden border border-gray-200 bg-white shadow-sm"
+    class=":uno: border border-gray-200 rounded-base bg-white flex flex-col h-full shadow-sm overflow-hidden"
   >
-    <div class=":uno: flex-none border-b border-gray-100 px-4 py-3">
-      <div class=":uno: flex items-center justify-between gap-3">
+    <div class=":uno: px-4 py-3 border-b border-gray-100 flex-none">
+      <div class=":uno: flex gap-3 items-center justify-between">
         <div>
           <div class=":uno: text-sm text-gray-950 font-semibold">供应商</div>
-          <div class=":uno: mt-0.5 text-xs text-gray-500">已接入 {{ providerCount }} 个</div>
+          <div class=":uno: text-xs text-gray-500 mt-0.5">已接入 {{ providerCount }} 个</div>
         </div>
         <button
           type="button"
-          class=":uno: h-8 w-8 inline-flex items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+          class=":uno: text-gray-500 rounded-md inline-flex h-8 w-8 items-center justify-center hover:text-gray-900 hover:bg-gray-100"
           v-tooltip="`接入供应商`"
           @click="creationModalVisible = true"
         >
@@ -48,17 +48,17 @@ watch(
       </div>
     </div>
 
-    <div class=":uno: min-h-0 flex-1 shrink bg-gray-50/60">
+    <div class=":uno: bg-gray-50/60 flex-1 shrink min-h-0">
       <VLoading v-if="isLoading" />
 
       <div
         v-else-if="providerCount === 0"
-        class=":uno: h-full flex items-center justify-center p-4"
+        class=":uno: p-4 flex h-full items-center justify-center"
       >
         <VEmpty title="暂无供应商" message="接入供应商后即可添加模型" />
       </div>
 
-      <div v-else class=":uno: h-full flex flex-col gap-2 overflow-auto p-2">
+      <div v-else class=":uno: p-2 flex flex-col gap-2 h-full overflow-auto">
         <ProviderListItem
           :is-selected="selectedProvider === provider.metadata.name"
           v-for="provider in providers"

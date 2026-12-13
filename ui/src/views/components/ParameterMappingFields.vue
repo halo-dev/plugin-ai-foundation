@@ -389,12 +389,12 @@ function effectiveLabel(definition: ParameterDefinition) {
           <div class=":uno: text-sm text-gray-800 font-medium">{{ definition.displayName }}</div>
           <div
             v-if="definition.parameter !== 'REASONING'"
-            class=":uno: mt-0.5 text-xs text-gray-500"
+            class=":uno: text-xs text-gray-500 mt-0.5"
           >
             {{ definition.description }}
           </div>
         </div>
-        <span class=":uno: shrink-0 rounded bg-gray-100 px-2 py-1 text-[11px] text-gray-600">
+        <span class=":uno: text-[11px] text-gray-600 px-2 py-1 rounded bg-gray-100 shrink-0">
           {{ effectiveLabel(definition) }}
         </span>
       </div>
@@ -428,14 +428,14 @@ function effectiveLabel(definition: ParameterDefinition) {
 
       <div
         v-if="definition.parameter === 'REASONING' && mode(definition) === 'TEMPLATE'"
-        class=":uno: mt-3 divide-y divide-gray-100"
+        class=":uno: mt-3 divide-gray-100 divide-y"
       >
         <div
           v-for="intent in REASONING_INTENTS"
           :key="intent.key"
           class=":uno: py-4 first:pt-1 last:pb-0"
         >
-          <div class=":uno: mb-3 flex items-start justify-between gap-4">
+          <div class=":uno: mb-3 flex gap-4 items-start justify-between">
             <div>
               <div class=":uno: text-sm text-gray-800 font-medium">{{ intent.label }}</div>
             </div>
@@ -451,7 +451,7 @@ function effectiveLabel(definition: ParameterDefinition) {
 
           <div
             v-if="reasoningState(definition, intent.key)"
-            class=":uno: grid items-start gap-3 md:grid-cols-3"
+            class=":uno: gap-3 grid items-start md:grid-cols-3"
           >
             <FormKit
               type="text"
@@ -516,7 +516,7 @@ function effectiveLabel(definition: ParameterDefinition) {
           </div>
           <p
             v-if="reasoningState(definition, intent.key)?.additionalValues?.length"
-            class=":uno: mt-2 break-all text-xs text-gray-500"
+            class=":uno: text-xs text-gray-500 mt-2 break-all"
           >
             附加字段：{{
               reasoningState(definition, intent.key)
@@ -528,7 +528,7 @@ function effectiveLabel(definition: ParameterDefinition) {
       </div>
     </VCard>
 
-    <div v-if="additionalDefinitions.length" class=":uno: flex justify-center pt-1">
+    <div v-if="additionalDefinitions.length" class=":uno: pt-1 flex justify-center">
       <VButton size="sm" ghost @click="showAdditionalMappings = !showAdditionalMappings">
         {{ showAdditionalMappings ? '收起更多参数' : '显示更多参数' }}
       </VButton>

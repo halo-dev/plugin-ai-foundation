@@ -356,13 +356,13 @@ function handleSearchKeydown(event: KeyboardEvent) {
 
 <template>
   <div
-    class=":uno: py-4 text-sm transition-all formkit-disabled:pointer-events-none formkit-disabled:cursor-not-allowed first:pt-0 last:pb-0 formkit-disabled:opacity-70"
+    class=":uno: text-sm py-4 transition-all first:pt-0 last:pb-0 formkit-disabled:opacity-70 formkit-disabled:cursor-not-allowed formkit-disabled:pointer-events-none"
     :data-disabled="props.disabled || undefined"
   >
     <label
       v-if="props.label"
       :for="triggerId"
-      class=":uno: mb-1.5 block text-sm text-gray-700 font-medium"
+      class=":uno: text-sm text-gray-700 font-medium mb-1.5 block"
     >
       {{ props.label }}
     </label>
@@ -379,23 +379,23 @@ function handleSearchKeydown(event: KeyboardEvent) {
         <SelectTrigger
           :id="triggerId"
           :aria-describedby="props.help ? helpId : undefined"
-          class=":uno: group h-9 w-full flex cursor-pointer items-center border border-gray-200 rounded-md bg-white px-3 text-left text-[14px] transition-colors disabled:cursor-not-allowed focus:border-gray-400 hover:border-gray-400 disabled:bg-gray-50 focus:outline-none"
+          class=":uno: group text-[14px] px-3 text-left border border-gray-200 rounded-md bg-white flex h-9 w-full cursor-pointer transition-colors items-center focus:outline-none focus:border-gray-400 hover:border-gray-400 disabled:bg-gray-50 disabled:cursor-not-allowed"
           :class="props.clearable && selectedValue && !props.disabled ? ':uno: pr-8' : ':uno: pr-3'"
         >
-          <SelectValue class=":uno: min-w-0 flex flex-1 items-center">
+          <SelectValue class=":uno: flex flex-1 min-w-0 items-center">
             <img
               v-if="selectedValue && selectedModelDetails?.provider?.iconUrl"
               :src="selectedModelDetails.provider.iconUrl"
-              class=":uno: mr-1.5 size-4 flex-none rounded-sm object-contain"
+              class=":uno: mr-1.5 rounded-sm flex-none size-4 object-contain"
               alt=""
             />
             <RiBrainLine
               v-else-if="selectedValue"
-              class=":uno: mr-1.5 size-4 flex-none text-gray-400"
+              class=":uno: text-gray-400 mr-1.5 flex-none size-4"
               aria-hidden="true"
             />
             <span
-              class=":uno: min-w-0 flex-1 truncate"
+              class=":uno: flex-1 min-w-0 truncate"
               :class="selectedValue ? ':uno: text-gray-900' : ':uno: text-gray-500'"
             >
               {{ selectedValue ? selectedDisplayName : props.placeholder }}
@@ -404,7 +404,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
 
           <SelectIcon class=":uno: ml-1 flex-none">
             <MingcuteDownLine
-              class=":uno: size-4 text-gray-500 transition-transform duration-200 group-data-[state=open]:rotate-180"
+              class=":uno: text-gray-500 size-4 transition-transform duration-200 group-data-[state=open]:rotate-180"
               aria-hidden="true"
             />
           </SelectIcon>
@@ -414,7 +414,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
           v-if="props.clearable && selectedValue && !props.disabled"
           type="button"
           aria-label="清除"
-          class=":uno: absolute right-2 top-1/2 z-10 size-5 flex items-center justify-center rounded text-gray-500 -translate-y-1/2 hover:bg-gray-100 hover:text-gray-700"
+          class=":uno: text-gray-500 rounded flex size-5 items-center right-2 top-1/2 justify-center absolute z-10 hover:text-gray-700 hover:bg-gray-100 -translate-y-1/2"
           @pointerdown.stop.prevent
           @click.stop="clearSelection"
         >
@@ -438,11 +438,11 @@ function handleSearchKeydown(event: KeyboardEvent) {
             maxHeight: 'min(26rem, var(--reka-select-content-available-height))',
           }"
         >
-          <div class=":uno: border-b border-gray-100 p-1">
+          <div class=":uno: p-1 border-b border-gray-100">
             <div
-              class=":uno: h-8 flex items-center gap-1.5 border border-gray-200 rounded bg-gray-50 px-2"
+              class=":uno: px-2 border border-gray-200 rounded bg-gray-50 flex gap-1.5 h-8 items-center"
             >
-              <MingcuteSearchLine class=":uno: size-4 flex-none text-gray-500" aria-hidden="true" />
+              <MingcuteSearchLine class=":uno: text-gray-500 flex-none size-4" aria-hidden="true" />
               <input
                 ref="searchInput"
                 v-model="keyword"
@@ -450,13 +450,13 @@ function handleSearchKeydown(event: KeyboardEvent) {
                 autocomplete="off"
                 :placeholder="props.searchPlaceholder"
                 :disabled="props.disabled"
-                class=":uno: h-full min-w-0 flex-1 border-none text-base text-gray-800 outline-none !bg-transparent !p-0 placeholder:text-sm placeholder:text-gray-500"
+                class=":uno: text-base text-gray-800 outline-none border-none flex-1 h-full min-w-0 placeholder:text-sm placeholder:text-gray-500 !p-0 !bg-transparent"
                 @keydown="handleSearchKeydown"
               />
               <button
                 v-if="keyword"
                 type="button"
-                class=":uno: size-5 flex flex-none items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+                class=":uno: text-gray-500 rounded flex flex-none size-5 items-center justify-center hover:text-gray-700 hover:bg-gray-100"
                 aria-label="清空"
                 @click="keyword = ''"
               >
@@ -469,23 +469,23 @@ function handleSearchKeydown(event: KeyboardEvent) {
 
           <div
             v-else-if="!providerGroups.length"
-            class=":uno: px-3 py-5 text-center text-[13px] text-gray-500"
+            class=":uno: text-[13px] text-gray-500 px-3 py-5 text-center"
           >
             {{ emptyText }}
           </div>
 
-          <div v-else class=":uno: min-h-0 flex flex-1">
+          <div v-else class=":uno: flex flex-1 min-h-0">
             <nav
               ref="providerRail"
-              class=":uno: ai-model-selector__rail w-11 flex flex-none flex-col items-center gap-1 overflow-y-auto border-r border-gray-100 p-1.5"
+              class=":uno: ai-model-selector__rail p-1.5 border-r border-gray-100 flex flex-none flex-col gap-1 w-11 items-center overflow-y-auto"
               aria-label="按供应商筛选"
             >
               <button
                 type="button"
-                class=":uno: size-8 flex flex-none cursor-pointer items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                class=":uno: text-gray-500 rounded-lg flex flex-none size-8 cursor-pointer transition-colors items-center justify-center hover:text-gray-900 focus-visible:outline-none hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-blue-500/40"
                 :class="
                   providerFilter === null
-                    ? ':uno: bg-gray-100 text-gray-900 shadow-[inset_0_0_0_1px_#e5e7eb]'
+                    ? ':uno: bg-gray-100 text-gray-900 shadow-[inset_0_0_0_1px_var(--ui-color-border)]'
                     : ''
                 "
                 :aria-pressed="providerFilter === null"
@@ -497,16 +497,16 @@ function handleSearchKeydown(event: KeyboardEvent) {
                 <MingcuteGrid2Line class=":uno: size-4" aria-hidden="true" />
               </button>
 
-              <span class=":uno: my-0.5 h-px w-6 flex-none bg-gray-200" aria-hidden="true" />
+              <span class=":uno: my-0.5 bg-gray-200 flex-none h-px w-6" aria-hidden="true" />
 
               <button
                 v-for="(group, index) in providerGroups"
                 :key="group.key"
                 type="button"
-                class=":uno: size-8 flex flex-none cursor-pointer items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                class=":uno: text-gray-500 rounded-lg flex flex-none size-8 cursor-pointer transition-colors items-center justify-center hover:text-gray-900 focus-visible:outline-none hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-blue-500/40"
                 :class="
                   providerFilter === group.key
-                    ? ':uno: bg-gray-100 text-gray-900 shadow-[inset_0_0_0_1px_#e5e7eb]'
+                    ? ':uno: bg-gray-100 text-gray-900 shadow-[inset_0_0_0_1px_var(--ui-color-border)]'
                     : ''
                 "
                 :aria-pressed="providerFilter === group.key"
@@ -525,17 +525,17 @@ function handleSearchKeydown(event: KeyboardEvent) {
               </button>
             </nav>
 
-            <div class=":uno: min-h-0 min-w-0 flex flex-1 flex-col">
+            <div class=":uno: flex flex-1 flex-col min-h-0 min-w-0">
               <SelectScrollUpButton
-                class=":uno: h-5 flex cursor-default items-center justify-center border-b border-gray-100 bg-gray-50/80 text-gray-500"
+                class=":uno: text-gray-500 border-b border-gray-100 bg-gray-50/80 flex h-5 cursor-default items-center justify-center"
               >
                 <MingcuteDownLine class=":uno: size-4 rotate-180" aria-hidden="true" />
               </SelectScrollUpButton>
 
-              <SelectViewport class=":uno: min-h-0 pb-1">
+              <SelectViewport class=":uno: pb-1 min-h-0">
                 <div
                   v-if="!hasModels"
-                  class=":uno: px-3 py-5 text-center text-[13px] text-gray-500"
+                  class=":uno: text-[13px] text-gray-500 px-3 py-5 text-center"
                 >
                   {{ emptyText }}
                 </div>
@@ -543,17 +543,17 @@ function handleSearchKeydown(event: KeyboardEvent) {
                 <template v-else>
                   <SelectGroup v-for="group in groups" :key="group.key">
                     <SelectLabel
-                      class=":uno: sticky top-0 z-10 flex select-none items-center gap-2 border-b border-gray-100 bg-gray-50/95 px-3 py-2"
+                      class=":uno: px-3 py-2 border-b border-gray-100 bg-gray-50/95 flex gap-2 select-none items-center top-0 sticky z-10"
                     >
                       <img
                         v-if="group.models[0]?.provider?.iconUrl"
                         :src="group.models[0].provider.iconUrl"
-                        class=":uno: size-4 flex-none rounded-sm object-contain"
+                        class=":uno: rounded-sm flex-none size-4 object-contain"
                         alt=""
                       />
                       <RiBrainLine
                         v-else
-                        class=":uno: size-4 flex-none text-gray-400"
+                        class=":uno: text-gray-400 flex-none size-4"
                         aria-hidden="true"
                       />
                       <span class=":uno: text-xs text-gray-700 font-medium">
@@ -576,20 +576,20 @@ function handleSearchKeydown(event: KeyboardEvent) {
               </SelectViewport>
 
               <SelectScrollDownButton
-                class=":uno: h-5 flex cursor-default items-center justify-center border-t border-gray-100 bg-gray-50/80 text-gray-500"
+                class=":uno: text-gray-500 border-t border-gray-100 bg-gray-50/80 flex h-5 cursor-default items-center justify-center"
               >
                 <MingcuteDownLine class=":uno: size-4" aria-hidden="true" />
               </SelectScrollDownButton>
             </div>
           </div>
 
-          <div class=":uno: border-t border-gray-100 p-1">
+          <div class=":uno: p-1 border-t border-gray-100">
             <RouterLink
               :to="{ name: AI_FOUNDATION_ROUTE_NAMES.MODELS }"
-              class=":uno: flex select-none items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+              class=":uno: text-[13px] text-gray-600 px-2 py-1.5 rounded-md flex gap-1.5 select-none transition-colors items-center hover:text-gray-900 hover:bg-gray-100"
               @click="isOpen = false"
             >
-              <MingcuteSettings3Line class=":uno: size-4 flex-none" aria-hidden="true" />
+              <MingcuteSettings3Line class=":uno: flex-none size-4" aria-hidden="true" />
               管理模型
             </RouterLink>
           </div>
@@ -597,7 +597,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
       </SelectPortal>
     </SelectRoot>
 
-    <p v-if="props.help" :id="helpId" class=":uno: mt-2 text-xs text-gray-500">
+    <p v-if="props.help" :id="helpId" class=":uno: text-xs text-gray-500 mt-2">
       {{ props.help }}
     </p>
   </div>
@@ -608,12 +608,10 @@ function handleSearchKeydown(event: KeyboardEvent) {
 :global(.ai-model-selector__content) {
   z-index: 9999;
   overflow: hidden;
-  border: 1px solid rgb(229 231 235);
+  border: 1px solid var(--ui-color-border);
   border-radius: 0.375rem;
-  background-color: rgb(255 255 255);
-  box-shadow:
-    0 4px 6px -1px rgb(0 0 0 / 10%),
-    0 2px 4px -2px rgb(0 0 0 / 10%);
+  background-color: var(--ui-color-surface-elevated);
+  box-shadow: var(--ui-shadow-lg);
 }
 
 .ai-model-selector__rail {

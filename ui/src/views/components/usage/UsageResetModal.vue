@@ -51,20 +51,20 @@ function onSubmit() {
     ref="modal"
     @close="emit('close')"
   >
-    <div class=":uno: flex flex-col gap-3 text-sm text-gray-700">
+    <div class=":uno: text-sm text-gray-700 flex flex-col gap-3">
       <p>
         此操作将<span class=":uno: text-red-600 font-semibold">永久删除</span
         >全部调用统计与执行明细，并开始新的统计周期。该操作不可撤销。
       </p>
       <p class=":uno: text-xs text-gray-500">
-        请输入 <span class=":uno: font-semibold font-mono">RESET</span> 以确认操作。
+        请输入 <span class=":uno: font-mono font-semibold">RESET</span> 以确认操作。
       </p>
       <input
         v-model="confirmation"
         type="text"
         aria-label="确认重置"
         placeholder="RESET"
-        class=":uno: h-9 border border-gray-200 rounded-md border-solid px-2 text-sm"
+        class=":uno: text-sm px-2 border border-gray-200 rounded-md border-solid h-9"
         @keyup.enter="onSubmit"
       />
     </div>

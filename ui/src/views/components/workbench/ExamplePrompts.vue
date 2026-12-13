@@ -26,10 +26,10 @@ const iconMap: Record<string, typeof RiQuillPenLine> = {
 </script>
 
 <template>
-  <div class=":uno: min-h-full flex flex-col items-center justify-center px-4 py-8">
-    <div class=":uno: mx-auto max-w-2xl w-full text-center">
+  <div class=":uno: px-4 py-8 flex flex-col min-h-full items-center justify-center">
+    <div class=":uno: mx-auto text-center max-w-2xl w-full">
       <div
-        class=":uno: mx-auto mb-4 size-12 flex items-center justify-center border border-slate-200 rounded-lg bg-slate-50 text-slate-600"
+        class=":uno: text-slate-600 mx-auto mb-4 border border-slate-200 rounded-lg bg-slate-50 flex size-12 items-center justify-center"
       >
         <svg
           class=":uno: size-5"
@@ -43,32 +43,32 @@ const iconMap: Record<string, typeof RiQuillPenLine> = {
           />
         </svg>
       </div>
-      <h3 class=":uno: text-lg text-slate-950 font-semibold tracking-tight">开始一次模型实验</h3>
-      <p class=":uno: mt-1 text-sm text-slate-500">
+      <h3 class=":uno: text-lg text-slate-950 tracking-tight font-semibold">开始一次模型实验</h3>
+      <p class=":uno: text-sm text-slate-500 mt-1">
         选择一个模板快速填入输入框，或直接写下你的测试请求
       </p>
     </div>
 
-    <div class=":uno: example-prompts-grid grid mx-auto mt-6 max-w-3xl w-full gap-2.5">
+    <div class=":uno: example-prompts-grid mx-auto mt-6 gap-2.5 grid max-w-3xl w-full">
       <button
         v-for="prompt in EXAMPLE_PROMPTS"
         :key="prompt.id"
         type="button"
-        class=":uno: group min-h-25 flex items-start gap-3 border border-slate-200 rounded-lg bg-white text-left shadow-sm transition-all hover:border-teal-300 !p-3 hover:shadow-md hover:-translate-y-0.5"
+        class=":uno: group text-left border border-slate-200 rounded-lg bg-white flex gap-3 min-h-25 shadow-sm transition-all items-start !p-3 hover:border-primary/30 hover:shadow-md hover:-translate-y-0.5"
         @click="emit('select', prompt)"
       >
         <span
-          class=":uno: mt-0.5 h-8 w-8 flex flex-none items-center justify-center rounded-md bg-slate-100 text-slate-500"
+          class=":uno: text-slate-500 mt-0.5 rounded-md bg-slate-100 flex flex-none h-8 w-8 items-center justify-center"
         >
           <component :is="iconMap[prompt.icon]" class=":uno: size-4" />
         </span>
-        <div class=":uno: min-w-0 flex-1">
+        <div class=":uno: flex-1 min-w-0">
           <div
-            class=":uno: text-sm text-slate-800 font-semibold leading-snug group-hover:text-slate-950"
+            class=":uno: text-sm text-slate-800 leading-snug font-semibold group-hover:text-slate-950"
           >
             {{ prompt.title }}
           </div>
-          <div class=":uno: line-clamp-3 mt-1 text-xs text-slate-500 leading-relaxed">
+          <div class=":uno: text-xs text-slate-500 leading-relaxed mt-1 line-clamp-3">
             {{ prompt.content.slice(0, 50) }}...
           </div>
         </div>

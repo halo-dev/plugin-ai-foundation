@@ -69,13 +69,13 @@ function updateNumberField(key: NumberField, value: string) {
   <div>
     <details class=":uno: group border-b border-slate-200 last:border-b-0" open>
       <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
+        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
       >
         <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
         图片参数
       </summary>
       <div class=":uno: pb-3 pl-5 space-y-3">
-        <div class=":uno: grid grid-cols-2 gap-2">
+        <div class=":uno: gap-2 grid grid-cols-2">
           <div class=":uno: space-y-1">
             <label class=":uno: text-xs text-slate-600 font-medium">数量</label>
             <input
@@ -83,7 +83,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="imageN"
               min="1"
               step="1"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="updateNumberField('imageN', ($event.target as HTMLInputElement).value)"
             />
           </div>
@@ -106,7 +106,7 @@ function updateNumberField(key: NumberField, value: string) {
           </div>
         </div>
 
-        <div class=":uno: grid grid-cols-2 gap-2">
+        <div class=":uno: gap-2 grid grid-cols-2">
           <div class=":uno: space-y-1">
             <label class=":uno: text-xs text-slate-600 font-medium">Width</label>
             <input
@@ -115,7 +115,7 @@ function updateNumberField(key: NumberField, value: string) {
               min="1"
               step="1"
               placeholder="默认"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="updateNumberField('imageWidth', ($event.target as HTMLInputElement).value)"
             />
           </div>
@@ -127,7 +127,7 @@ function updateNumberField(key: NumberField, value: string) {
               min="1"
               step="1"
               placeholder="默认"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="updateNumberField('imageHeight', ($event.target as HTMLInputElement).value)"
             />
           </div>
@@ -138,12 +138,12 @@ function updateNumberField(key: NumberField, value: string) {
           <input
             :value="imageAspectRatio"
             placeholder="例如 16:9"
-            class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+            class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
             @input="emit('update:imageAspectRatio', ($event.target as HTMLInputElement).value)"
           />
         </div>
 
-        <div class=":uno: grid grid-cols-3 gap-2">
+        <div class=":uno: gap-2 grid grid-cols-3">
           <div class=":uno: space-y-1">
             <label class=":uno: text-xs text-slate-600 font-medium">Seed</label>
             <input
@@ -151,7 +151,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="imageSeed"
               step="1"
               placeholder="随机"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="updateNumberField('imageSeed', ($event.target as HTMLInputElement).value)"
             />
           </div>
@@ -162,7 +162,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="imageMaxRetries"
               min="0"
               step="1"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="
                 updateNumberField('imageMaxRetries', ($event.target as HTMLInputElement).value)
               "
@@ -175,7 +175,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="imageMaxParallelCalls"
               min="1"
               step="1"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="
                 updateNumberField(
                   'imageMaxParallelCalls',
@@ -190,7 +190,7 @@ function updateNumberField(key: NumberField, value: string) {
 
     <details class=":uno: group border-b border-slate-200 last:border-b-0">
       <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
+        class=":uno: text-sm text-slate-800 font-semibold py-2 flex gap-1.5 cursor-pointer select-none items-center"
       >
         <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
         Headers
@@ -200,11 +200,11 @@ function updateNumberField(key: NumberField, value: string) {
           :value="imageHeadersText"
           rows="4"
           :class="{ ':uno: !border-rose-300': imageHeadersError }"
-          class=":uno: w-full text-slate-700 leading-relaxed font-mono outline-none transition-colors !border !border-slate-200 !rounded-md !border-solid !bg-white !px-3 !py-2 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+          class=":uno: text-slate-700 leading-relaxed font-mono outline-none w-full transition-colors !text-xs placeholder:text-slate-400 !px-3 !py-2 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
           @input="emit('update:imageHeadersText', ($event.target as HTMLTextAreaElement).value)"
         />
         <div
-          class=":uno: mt-1 text-[10px]"
+          class=":uno: text-[10px] mt-1"
           :class="imageHeadersError ? ':uno: text-rose-500' : ':uno: text-slate-400'"
         >
           {{ imageHeadersHelp }}

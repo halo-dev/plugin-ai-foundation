@@ -103,19 +103,19 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class=":uno: h-full flex flex-col overflow-hidden border-t border-slate-200 bg-white lg:border-l lg:border-t-0"
+    class=":uno: border-t border-slate-200 bg-white flex flex-col h-full overflow-hidden lg:border-l lg:border-t-0"
   >
-    <div class=":uno: border-b border-slate-200 bg-slate-50/70 px-4 py-3">
-      <div class=":uno: flex items-center gap-2">
-        <span class=":uno: h-7 w-7 flex items-center justify-center rounded-lg text-slate-600">
+    <div class=":uno: px-4 py-3 border-b border-slate-200 bg-slate-50/70">
+      <div class=":uno: flex gap-2 items-center">
+        <span class=":uno: text-slate-600 rounded-lg flex h-7 w-7 items-center justify-center">
           <RiSettings3Line class=":uno: size-4" />
         </span>
         <span class=":uno: text-sm text-slate-950 font-semibold">参数设置</span>
       </div>
-      <div class=":uno: mt-1 text-xs text-slate-500">调整模型行为、输出格式和请求扩展</div>
+      <div class=":uno: text-xs text-slate-500 mt-1">调整模型行为、输出格式和请求扩展</div>
     </div>
 
-    <div class=":uno: flex-1 overflow-y-auto px-4 py-3">
+    <div class=":uno: px-4 py-3 flex-1 overflow-y-auto">
       <ChatParameterPanel
         v-if="mode === 'chat'"
         :parameter-profile="parameterProfile"
@@ -215,7 +215,7 @@ const emit = defineEmits<{
 
       <div
         v-else
-        class=":uno: border border-slate-200 rounded-lg border-dashed px-4 py-10 text-center"
+        class=":uno: px-4 py-10 text-center border border-slate-200 rounded-lg border-dashed"
       >
         <div class=":uno: text-xs text-slate-400">当前模式无可调参数</div>
       </div>

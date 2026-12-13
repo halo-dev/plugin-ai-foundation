@@ -43,21 +43,21 @@ function linkItems(caller: CallerPluginInfo) {
   <div class=":uno: p-2">
     <VCard :body-class="['!p-0']">
       <template #header>
-        <div class=":uno: w-full flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
-          <div class=":uno: min-w-0 flex-1">
+        <div class=":uno: px-4 py-3 flex flex-col gap-3 w-full sm:flex-row sm:items-center">
+          <div class=":uno: flex-1 min-w-0">
             <div class=":uno: text-sm text-gray-950 font-semibold">SDK 调用插件</div>
             <div class=":uno: text-xs text-gray-500">{{ callerCountText }}</div>
           </div>
           <VSpace spacing="lg" class=":uno: flex-wrap sm:ml-auto">
             <button
               type="button"
-              class=":uno: group size-9 inline-flex cursor-pointer items-center justify-center border border-gray-200 rounded-md bg-white hover:bg-gray-50"
+              class=":uno: group border border-gray-200 rounded-md bg-white inline-flex size-9 cursor-pointer items-center justify-center hover:bg-gray-50"
               @click="refetch()"
               v-tooltip="`刷新`"
             >
               <IconRefreshLine
                 :class="{ ':uno: animate-spin text-gray-900': isFetching }"
-                class=":uno: size-4 text-gray-600 group-hover:text-gray-900"
+                class=":uno: text-gray-600 size-4 group-hover:text-gray-900"
               />
             </button>
           </VSpace>
@@ -78,24 +78,24 @@ function linkItems(caller: CallerPluginInfo) {
           <div
             v-for="caller in callers"
             :key="caller.pluginName || displayName(caller)"
-            class=":uno: flex flex-col gap-3 border-b border-gray-100 px-4 py-4 lg:flex-row lg:items-center last:border-b-0"
+            class=":uno: px-4 py-4 border-b border-gray-100 flex flex-col gap-3 last:border-b-0 lg:flex-row lg:items-center"
           >
-            <div class=":uno: min-w-0 flex-1">
-              <div class=":uno: flex flex-wrap items-center gap-2">
-                <span class=":uno: truncate text-sm text-gray-950 font-semibold">
+            <div class=":uno: flex-1 min-w-0">
+              <div class=":uno: flex flex-wrap gap-2 items-center">
+                <span class=":uno: text-sm text-gray-950 font-semibold truncate">
                   {{ displayName(caller) }}
                 </span>
                 <span
-                  class=":uno: h-6 inline-flex items-center rounded-md bg-emerald-50 px-2 text-xs text-emerald-700 font-medium"
+                  class=":uno: text-xs text-emerald-700 font-medium px-2 rounded-md bg-emerald-50 inline-flex h-6 items-center"
                 >
                   {{ caller.detectionSource || 'auto' }}
                 </span>
               </div>
-              <div class=":uno: mt-1 text-xs text-gray-500">{{ metaText(caller) }}</div>
-              <div v-if="caller.description" class=":uno: mt-2 text-sm text-gray-600">
+              <div class=":uno: text-xs text-gray-500 mt-1">{{ metaText(caller) }}</div>
+              <div v-if="caller.description" class=":uno: text-sm text-gray-600 mt-2">
                 {{ caller.description }}
               </div>
-              <div v-if="caller.authorName" class=":uno: mt-2 text-xs text-gray-500">
+              <div v-if="caller.authorName" class=":uno: text-xs text-gray-500 mt-2">
                 作者：{{ caller.authorName }}
                 <span v-if="caller.authorWebsite"> · {{ caller.authorWebsite }}</span>
               </div>
@@ -107,7 +107,7 @@ function linkItems(caller: CallerPluginInfo) {
                 :href="item.url"
                 target="_blank"
                 rel="noreferrer"
-                class=":uno: h-8 inline-flex items-center gap-1 border border-gray-200 rounded-md bg-white px-3 text-xs text-gray-700 hover:border-gray-300 hover:bg-gray-50"
+                class=":uno: text-xs text-gray-700 px-3 border border-gray-200 rounded-md bg-white inline-flex gap-1 h-8 items-center hover:border-gray-300 hover:bg-gray-50"
               >
                 <span>{{ item.label }}</span>
                 <MingcuteExternalLinkLine class=":uno: size-3.5" />
@@ -118,7 +118,7 @@ function linkItems(caller: CallerPluginInfo) {
       </Transition>
 
       <template #footer>
-        <div class=":uno: min-h-9 flex items-center px-1">
+        <div class=":uno: px-1 flex min-h-9 items-center">
           <span class=":uno: text-sm text-gray-500">{{ callerCountText }}</span>
         </div>
       </template>

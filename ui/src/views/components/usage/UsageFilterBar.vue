@@ -106,7 +106,7 @@ function update(patch: Partial<UsageFilterState>) {
 
 <template>
   <div class=":uno: flex flex-col gap-4">
-    <div class=":uno: flex flex-wrap items-center gap-3">
+    <div class=":uno: flex flex-wrap gap-3 items-center">
       <div class=":uno: mr-auto min-w-0">
         <h2 class=":uno: text-sm text-gray-950 font-semibold">用量统计</h2>
       </div>
@@ -116,7 +116,7 @@ function update(patch: Partial<UsageFilterState>) {
         :options="[...USAGE_RANGE_OPTIONS]"
         @update:model-value="update({ range: $event || '30d' })"
       />
-      <div class=":uno: inline-flex shrink-0 items-center gap-0.5">
+      <div class=":uno: inline-flex shrink-0 gap-0.5 items-center">
         <VButton
           v-tooltip="'刷新'"
           aria-label="刷新"
@@ -133,7 +133,7 @@ function update(patch: Partial<UsageFilterState>) {
             <template #icon><MingcuteArrowDownLine /></template>
           </VButton>
           <template #popper>
-            <div class=":uno: px-3 pb-1 pt-2 text-xs text-gray-400">刷新周期</div>
+            <div class=":uno: text-xs text-gray-400 px-3 pb-1 pt-2">刷新周期</div>
             <VDropdownItem
               v-for="option in AUTO_REFRESH_OPTIONS"
               :key="option.value"
@@ -158,7 +158,7 @@ function update(patch: Partial<UsageFilterState>) {
       </div>
     </div>
 
-    <div class=":uno: flex flex-wrap items-center gap-2" v-if="state.range === 'custom'">
+    <div class=":uno: flex flex-wrap gap-2 items-center" v-if="state.range === 'custom'">
       <UsageDateRangePicker
         :from-date="state.fromDate"
         :to-date="state.toDate"
@@ -166,7 +166,7 @@ function update(patch: Partial<UsageFilterState>) {
       />
     </div>
 
-    <div class=":uno: flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
+    <div class=":uno: pt-3 border-t border-gray-100 flex flex-wrap gap-2 items-center">
       <UsageSelect
         :model-value="state.callerPlugin"
         label="调用插件"
@@ -215,7 +215,7 @@ function update(patch: Partial<UsageFilterState>) {
     </div>
     <div
       v-show="expanded"
-      class=":uno: flex flex-wrap items-center gap-4 border-t border-gray-100 pt-3"
+      class=":uno: pt-3 border-t border-gray-100 flex flex-wrap gap-4 items-center"
     >
       <UsageSelect
         :model-value="state.modelType"
@@ -235,7 +235,7 @@ function update(patch: Partial<UsageFilterState>) {
         :items="[ALL_OPTION, ...USAGE_QUALITY_OPTIONS]"
         @update:model-value="update({ usageQuality: $event || undefined })"
       />
-      <div class=":uno: flex items-center gap-1">
+      <div class=":uno: flex gap-1 items-center">
         <input
           type="text"
           aria-label="功能标识"
@@ -263,20 +263,20 @@ function update(patch: Partial<UsageFilterState>) {
   width: 180px;
   height: 32px;
   min-width: 0;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-input);
   border-radius: 4px;
-  background: white;
+  background: var(--ui-color-surface);
   padding: 0 10px;
   font-size: 12px;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 .usage-feature-input:focus {
-  border-color: #9ca3af;
+  border-color: var(--ui-color-border-strong);
   outline: none;
-  box-shadow: 0 0 0 1px #e5e7eb;
+  box-shadow: 0 0 0 1px var(--ui-color-ring);
 }
 .usage-feature-input[aria-invalid='true'] {
-  border-color: #fca5a5;
+  border-color: var(--ui-color-danger);
 }
 }
 </style>

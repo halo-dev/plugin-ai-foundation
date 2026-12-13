@@ -66,7 +66,7 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
     <p
       v-else-if="answer.type === DecisionAnswerTypeEnum.Choice"
       aria-label="选择结果"
-      class=":uno: break-words text-2xl text-slate-950 font-semibold"
+      class=":uno: text-2xl text-slate-950 font-semibold break-words"
     >
       {{ choiceLabel }}
     </p>
@@ -86,9 +86,9 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
           :value="answer.score"
           aria-label="评分刻度"
         />
-        <div class=":uno: flex justify-between gap-4 text-sm text-slate-500">
+        <div class=":uno: text-sm text-slate-500 flex gap-4 justify-between">
           <span class=":uno: min-w-0 break-words">0 · {{ scoreLevels[0] }}</span>
-          <span class=":uno: min-w-0 break-words text-right">
+          <span class=":uno: text-right min-w-0 break-words">
             {{ scoreLevels.length - 1 }} · {{ scoreLevels[scoreLevels.length - 1] }}
           </span>
         </div>
@@ -97,9 +97,9 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
 
     <dl v-if="distribution.length" aria-label="概率分布" class=":uno: space-y-4">
       <div v-for="item in distribution" :key="item.key" class=":uno: space-y-2">
-        <div class=":uno: flex justify-between gap-4 text-sm">
-          <dt class=":uno: min-w-0 break-words text-slate-700">{{ item.label }}</dt>
-          <dd class=":uno: shrink-0 text-slate-900 tabular-nums">
+        <div class=":uno: text-sm flex gap-4 justify-between">
+          <dt class=":uno: text-slate-700 min-w-0 break-words">{{ item.label }}</dt>
+          <dd class=":uno: text-slate-900 shrink-0 tabular-nums">
             {{ percent(item.probability) }}
           </dd>
         </div>
@@ -115,17 +115,17 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
 
     <details
       v-if="hasDetails"
-      class=":uno: decision-result-diagnostics border-t border-slate-200 pt-3 text-sm"
+      class=":uno: decision-result-diagnostics text-sm pt-3 border-t border-slate-200"
     >
       <summary
-        class=":uno: flex cursor-pointer items-center gap-2 text-slate-700 hover:text-slate-950"
+        class=":uno: text-slate-700 flex gap-2 cursor-pointer items-center hover:text-slate-950"
       >
-        <RiArrowRightSLine class=":uno: size-4 shrink-0" aria-hidden="true" />
+        <RiArrowRightSLine class=":uno: shrink-0 size-4" aria-hidden="true" />
         展开详情
       </summary>
       <div class=":uno: mt-4 space-y-4">
         <div v-if="answer.confidence != null" class=":uno: space-y-1">
-          <dl class=":uno: flex justify-between gap-4">
+          <dl class=":uno: flex gap-4 justify-between">
             <dt class=":uno: text-slate-600">置信度</dt>
             <dd class=":uno: text-slate-900 tabular-nums">{{ percent(answer.confidence) }}</dd>
           </dl>
@@ -133,8 +133,8 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
         </div>
         <dl v-if="legendEntries.length" aria-label="返回图例" class=":uno: space-y-2">
           <div v-for="[key, label] in legendEntries" :key="key" class=":uno: flex gap-3">
-            <dt class=":uno: min-w-0 break-words text-slate-700 tabular-nums">{{ key }}</dt>
-            <dd class=":uno: min-w-0 break-words text-slate-500">{{ label }}</dd>
+            <dt class=":uno: text-slate-700 min-w-0 break-words tabular-nums">{{ key }}</dt>
+            <dd class=":uno: text-slate-500 min-w-0 break-words">{{ label }}</dd>
           </div>
         </dl>
       </div>
@@ -152,24 +152,24 @@ const hasDetails = computed(() => props.answer.confidence != null || legendEntri
   appearance: none;
   border: 0;
   border-radius: 999px;
-  background: #f1f5f9;
+  background: var(--ui-color-surface-muted);
 }
 
 .decision-probability::-webkit-meter-bar {
   height: 0.375rem;
   border: 0;
   border-radius: 999px;
-  background: #f1f5f9;
+  background: var(--ui-color-surface-muted);
 }
 
 .decision-probability::-webkit-meter-optimum-value {
   border-radius: 999px;
-  background: #4b9f96;
+  background: var(--ui-color-primary);
 }
 
 .decision-probability::-moz-meter-bar {
   border-radius: 999px;
-  background: #4b9f96;
+  background: var(--ui-color-primary);
 }
 
 .decision-result-diagnostics > summary {

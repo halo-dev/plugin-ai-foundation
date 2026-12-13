@@ -397,20 +397,20 @@ onMounted(() => {
     :body-class="['!p-0']"
     @close="emit('close')"
   >
-    <div class=":uno: max-h-[72vh] min-h-0 flex flex-col bg-gray-50/60">
-      <div class=":uno: flex-none border-b border-gray-100 bg-white px-4 py-3">
+    <div class=":uno: bg-gray-50/60 flex flex-col max-h-[72vh] min-h-0">
+      <div class=":uno: px-4 py-3 border-b border-gray-100 bg-white flex-none">
         <div class=":uno: mb-3 flex flex-col gap-3 sm:flex-row sm:items-start">
-          <div class=":uno: min-w-0 flex-1">
+          <div class=":uno: flex-1 min-w-0">
             <div class=":uno: text-sm text-gray-950 font-semibold">
               {{ selectedProviderType?.displayName || provider.spec.providerType }}
             </div>
-            <div class=":uno: mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <div class=":uno: text-xs text-gray-500 mt-1 flex flex-wrap gap-2 items-center">
               <span>{{ resultText }}</span>
-              <span class=":uno: h-1 w-1 rounded-full bg-gray-300"></span>
+              <span class=":uno: rounded-full bg-gray-300 h-1 w-1"></span>
               <span>已选择 {{ selectedModelCount }} 个</span>
             </div>
           </div>
-          <div class=":uno: flex flex-wrap items-center gap-2">
+          <div class=":uno: flex flex-wrap gap-2 items-center">
             <VButton
               size="sm"
               @click="toggleFilteredSelection"
@@ -436,11 +436,11 @@ onMounted(() => {
         :disabled="isImporting"
         @refresh="refreshCatalog"
       />
-      <div class=":uno: min-h-0 flex-1 overflow-y-auto">
+      <div class=":uno: flex-1 min-h-0 overflow-y-auto">
         <VLoading v-if="isLoading || isLoadingProviderTypes" />
         <div
           v-else-if="isProviderTypesError || !selectedProviderType"
-          class=":uno: flex flex-col items-center gap-3 px-4 py-12 text-sm text-gray-500"
+          class=":uno: text-sm text-gray-500 px-4 py-12 flex flex-col gap-3 items-center"
         >
           <span>无法加载供应商接口信息</span>
           <VButton size="sm" @click="refetchProviderTypes()">重试</VButton>
@@ -451,14 +451,14 @@ onMounted(() => {
           title="无匹配结果"
           message="未找到匹配的模型"
         />
-        <div v-else class=":uno: flex flex-col gap-3 p-3">
+        <div v-else class=":uno: p-3 flex flex-col gap-3">
           <section
             v-for="group in filteredModelGroups"
             :key="group.key"
-            class=":uno: overflow-hidden border border-gray-100 rounded-lg bg-white"
+            class=":uno: border border-gray-100 rounded-lg bg-white overflow-hidden"
           >
             <div
-              class=":uno: sticky top-0 z-1 flex items-center justify-between border-b border-gray-100 bg-gray-50/90 px-4 py-2.5 backdrop-blur"
+              class=":uno: px-4 py-2.5 border-b border-gray-100 bg-gray-50/90 flex items-center top-0 justify-between sticky z-1 backdrop-blur"
             >
               <div class=":uno: text-xs text-gray-900 font-medium">
                 {{ group.label }}
@@ -494,13 +494,13 @@ onMounted(() => {
                 </template>
                 <template #end>
                   <div
-                    class=":uno: max-w-[34rem] w-full flex flex-col items-stretch gap-2 sm:items-end"
+                    class=":uno: flex flex-col gap-2 max-w-[34rem] w-full items-stretch sm:items-end"
                     @click.stop
                   >
-                    <div class=":uno: flex flex-wrap items-center justify-end gap-2">
+                    <div class=":uno: flex flex-wrap gap-2 items-center justify-end">
                       <select
                         :value="profileFor(model).modelType"
-                        class=":uno: min-w-30 select-default"
+                        class=":uno: select-default min-w-30"
                         @change="setModelType(model, $event)"
                       >
                         <option
@@ -515,7 +515,7 @@ onMounted(() => {
                         v-if="adapterOptionsFor(model).length > 1"
                         :value="profileFor(model).adapterType || ''"
                         :aria-label="`${model.displayName || model.modelId} 调用接口`"
-                        class=":uno: min-w-36 select-default"
+                        class=":uno: select-default min-w-36"
                         @change="setAdapterType(model, $event)"
                       >
                         <option disabled value="">选择调用接口</option>
@@ -528,12 +528,12 @@ onMounted(() => {
                         </option>
                       </select>
                     </div>
-                    <div class=":uno: flex flex-wrap justify-end gap-1.5">
+                    <div class=":uno: flex flex-wrap gap-1.5 justify-end">
                       <button
                         v-for="item in featureOptionsFor(model)"
                         :key="item.value"
                         type="button"
-                        class=":uno: h-7 inline-flex items-center gap-1 border rounded-md px-2 text-xs transition"
+                        class=":uno: text-xs px-2 border rounded-md inline-flex gap-1 h-7 transition items-center"
                         :class="
                           isFeatureEnabled(model, item.value)
                             ? ':uno: border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
@@ -554,7 +554,7 @@ onMounted(() => {
                         capabilitySummaryLabels(model.capabilities).length ||
                         capabilitySourceLabels(model).length
                       "
-                      class=":uno: flex flex-wrap justify-end gap-1.5"
+                      class=":uno: flex flex-wrap gap-1.5 justify-end"
                     >
                       <VTag
                         v-for="capability in capabilitySummaryLabels(model.capabilities)"
@@ -565,7 +565,7 @@ onMounted(() => {
                       <span
                         v-for="source in capabilitySourceLabels(model)"
                         :key="source"
-                        class=":uno: h-6 inline-flex items-center rounded bg-gray-50 px-2 text-xs text-gray-500 leading-6"
+                        class=":uno: text-xs text-gray-500 leading-6 px-2 rounded bg-gray-50 inline-flex h-6 items-center"
                       >
                         {{ source }}
                       </span>
@@ -580,7 +580,7 @@ onMounted(() => {
       </div>
     </div>
     <template #footer>
-      <div class=":uno: w-full flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class=":uno: flex flex-col gap-3 w-full sm:flex-row sm:items-center sm:justify-between">
         <div class=":uno: text-sm text-gray-500">
           已选择 {{ selectedModelCount }} 个模型
           <span v-if="selectedModelsNeedAdapter"> · 请选择调用接口</span>

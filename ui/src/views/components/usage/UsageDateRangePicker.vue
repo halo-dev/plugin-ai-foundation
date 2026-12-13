@@ -76,7 +76,7 @@ const label = computed(() =>
 <template>
   <PopoverRoot v-model:open="open">
     <PopoverTrigger class=":uno: usage-date-trigger" aria-label="自定义起止日期">
-      <MingcuteCalendarLine class=":uno: shrink-0 text-gray-400" />
+      <MingcuteCalendarLine class=":uno: text-gray-400 shrink-0" />
       <span :class="fromDate && toDate ? undefined : ':uno: text-gray-400'">{{ label }}</span>
     </PopoverTrigger>
     <PopoverPortal>
@@ -157,29 +157,27 @@ const label = computed(() =>
   gap: 6px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-input);
   border-radius: 4px;
-  background: white;
+  background: var(--ui-color-surface);
   font-size: 12px;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   cursor: pointer;
   white-space: nowrap;
 }
 .usage-date-trigger:hover {
-  border-color: #d1d5db;
+  border-color: var(--ui-color-border-strong);
 }
 .usage-date-trigger:focus-visible {
-  border-color: #9ca3af;
+  border-color: var(--ui-color-border-strong);
   outline: none;
-  box-shadow: 0 0 0 1px #e5e7eb;
+  box-shadow: 0 0 0 1px var(--ui-color-ring);
 }
 .usage-date-popover {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-border);
   border-radius: 8px;
-  background: #fff;
-  box-shadow:
-    0 10px 15px -3px rgb(0 0 0 / 0.1),
-    0 4px 6px -4px rgb(0 0 0 / 0.1);
+  background: var(--ui-color-surface-elevated);
+  box-shadow: var(--ui-shadow-lg);
   padding: 12px;
 }
 .usage-cal {
@@ -198,7 +196,7 @@ const label = computed(() =>
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 .usage-cal-nav {
   display: inline-flex;
@@ -209,12 +207,12 @@ const label = computed(() =>
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   cursor: pointer;
 }
 .usage-cal-nav:hover {
-  background: #f3f4f6;
-  color: #111827;
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-foreground);
 }
 .usage-cal-grid {
   border-collapse: collapse;
@@ -224,7 +222,7 @@ const label = computed(() =>
   height: 26px;
   font-size: 10.5px;
   font-weight: 400;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   text-align: center;
 }
 .usage-cal-cell {
@@ -241,31 +239,31 @@ const label = computed(() =>
   border-radius: 6px;
   background: transparent;
   font-size: 12px;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
 .usage-cal-trigger:hover:not([data-disabled]):not([data-selection-start]):not(
     [data-selection-end]
   ) {
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
 }
 .usage-cal-trigger[data-outside-view] {
-  color: #d1d5db;
+  color: var(--ui-color-foreground-subtle);
 }
 .usage-cal-trigger[data-today]:not([data-selection-start]):not([data-selection-end]) {
   font-weight: 600;
-  color: #4CCBA0;
+  color: var(--ui-color-primary-strong);
 }
 .usage-cal-trigger[data-highlighted],
 .usage-cal-trigger[data-selected] {
-  background: #ddf5ec;
+  background: var(--ui-color-primary-soft);
   border-radius: 0;
 }
 .usage-cal-trigger[data-selection-start],
 .usage-cal-trigger[data-selection-end] {
-  background: #4CCBA0;
-  color: #fff;
+  background: var(--ui-color-primary);
+  color: var(--ui-color-primary-foreground);
 }
 .usage-cal-trigger[data-selection-start] {
   border-radius: 6px 0 0 6px;
@@ -277,11 +275,11 @@ const label = computed(() =>
   border-radius: 6px;
 }
 .usage-cal-trigger[data-disabled] {
-  color: #d1d5db;
+  color: var(--ui-color-foreground-subtle);
   cursor: not-allowed;
 }
 .usage-cal-trigger:focus-visible {
-  outline: 2px solid #9ca3af;
+  outline: 2px solid var(--ui-color-ring);
   outline-offset: -2px;
 }
 }

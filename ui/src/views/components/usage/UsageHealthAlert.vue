@@ -72,8 +72,8 @@ const timeDetails = computed(() => {
     role="alert"
   >
     <template #description>
-      <div class=":uno: min-w-0 text-sm">
-        <div class=":uno: mt-1 text-xs leading-5">
+      <div class=":uno: text-sm min-w-0">
+        <div class=":uno: text-xs leading-5 mt-1">
           <template v-if="unavailable">
             模型调用不受影响，用量统计已停止记录。插件不会自动恢复或清空数据库，请查看 Halo
             日志排查原因。
@@ -82,7 +82,7 @@ const timeDetails = computed(() => {
             无法获取统计健康状态，当前页面展示的汇总与历史可能低于实际用量，请稍后刷新重试。
           </template>
         </div>
-        <details v-if="unavailable" class=":uno: mt-2 text-xs leading-5">
+        <details v-if="unavailable" class=":uno: text-xs leading-5 mt-2">
           <summary class=":uno: cursor-pointer">如何处理统计存储故障</summary>
           <p class=":uno: mt-1">
             数据库位于 Halo 工作目录的 plugins/ai-foundation/ai-foundation.sqlite。 操作文件前请停止
@@ -91,13 +91,13 @@ const timeDetails = computed(() => {
             页面中的「重置统计」仅适用于可用的数据库，不能修复存储故障。
           </p>
         </details>
-        <ul v-if="storageErrors.length" class=":uno: mt-1 list-disc pl-4 text-xs leading-5">
+        <ul v-if="storageErrors.length" class=":uno: text-xs leading-5 mt-1 pl-4 list-disc">
           <li v-for="error in storageErrors" :key="error">{{ error }}</li>
         </ul>
-        <div v-if="lossDetails.length" class=":uno: mt-1 text-xs leading-5">
+        <div v-if="lossDetails.length" class=":uno: text-xs leading-5 mt-1">
           {{ lossDetails.join('；') }}
         </div>
-        <div v-if="timeDetails.length" class=":uno: mt-1 text-xs leading-5 opacity-80">
+        <div v-if="timeDetails.length" class=":uno: text-xs leading-5 mt-1 opacity-80">
           {{ timeDetails.join('；') }}
         </div>
       </div>

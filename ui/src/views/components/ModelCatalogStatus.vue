@@ -40,9 +40,9 @@ const statusText = computed(() => {
 
 <template>
   <div
-    class=":uno: flex items-center justify-between gap-3 border-b border-gray-100 bg-white px-4 py-2"
+    class=":uno: px-4 py-2 border-b border-gray-100 bg-white flex gap-3 items-center justify-between"
   >
-    <div aria-live="polite" class=":uno: min-w-0 flex items-center gap-2 text-xs text-gray-500">
+    <div aria-live="polite" class=":uno: text-xs text-gray-500 flex gap-2 min-w-0 items-center">
       <VStatusDot :state="dotState" :animate="isSyncing" />
       <a
         href="https://models.dev"
@@ -52,7 +52,7 @@ const statusText = computed(() => {
         >models.dev</a
       >
       <span class=":uno: truncate">{{ statusText }}</span>
-      <span v-if="status?.error && !isSyncing" role="status" class=":uno: truncate text-orange-600">
+      <span v-if="status?.error && !isSyncing" role="status" class=":uno: text-orange-600 truncate">
         {{ status.error }}
       </span>
     </div>

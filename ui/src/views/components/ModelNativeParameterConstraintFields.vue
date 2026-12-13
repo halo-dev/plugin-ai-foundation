@@ -62,7 +62,7 @@ function listValue(value: unknown) {
 </script>
 
 <template>
-  <div class=":uno: grid gap-4 sm:grid-cols-2">
+  <div class=":uno: gap-4 grid sm:grid-cols-2">
     <div v-for="field in booleanFields" :key="field.key">
       <FormKit
         type="select"

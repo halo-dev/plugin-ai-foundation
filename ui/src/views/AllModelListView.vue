@@ -78,13 +78,13 @@ function openProviderConfig() {
   <div class=":uno: p-2">
     <VCard :body-class="['!p-0']">
       <template #header>
-        <div class=":uno: block w-full bg-white px-4 py-3">
-          <div class=":uno: mb-3 min-w-0 flex flex-col gap-1">
+        <div class=":uno: px-4 py-3 bg-white w-full block">
+          <div class=":uno: mb-3 flex flex-col gap-1 min-w-0">
             <div class=":uno: text-sm text-gray-950 font-semibold">模型列表</div>
             <div class=":uno: text-xs text-gray-500">{{ resultText }}</div>
           </div>
-          <div class=":uno: flex flex-col flex-wrap items-start gap-3 lg:flex-row lg:items-center">
-            <div class=":uno: w-full flex flex-1 items-center gap-2 lg:w-auto">
+          <div class=":uno: flex flex-col flex-wrap gap-3 items-start lg:flex-row lg:items-center">
+            <div class=":uno: flex flex-1 gap-2 w-full items-center lg:w-auto">
               <SearchInput sync v-model="keyword" />
             </div>
             <VSpace>
@@ -111,13 +111,13 @@ function openProviderConfig() {
               />
               <button
                 type="button"
-                class=":uno: group cursor-pointer rounded p-1 hover:bg-gray-200"
+                class=":uno: group p-1 rounded cursor-pointer hover:bg-gray-200"
                 @click="refetch()"
                 v-tooltip="`刷新`"
               >
                 <IconRefreshLine
                   :class="{ ':uno: animate-spin text-gray-900': isFetching }"
-                  class=":uno: h-4 w-4 text-gray-600 group-hover:text-gray-900"
+                  class=":uno: text-gray-600 h-4 w-4 group-hover:text-gray-900"
                 />
               </button>
             </VSpace>
@@ -149,7 +149,7 @@ function openProviderConfig() {
       </Transition>
 
       <template #footer>
-        <div class=":uno: min-h-9 flex items-center px-1">
+        <div class=":uno: px-1 flex min-h-9 items-center">
           <span class=":uno: text-sm text-gray-500">{{ resultText }}</span>
         </div>
       </template>

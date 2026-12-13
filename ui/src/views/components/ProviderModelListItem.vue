@@ -85,7 +85,7 @@ function handleDelete() {
       <VEntityField :title="model.spec.displayName" :description="modelDescription" />
     </template>
     <template #end>
-      <div class=":uno: flex flex-wrap items-center justify-end gap-1.5">
+      <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end">
         <ModelBadgeGroup :model="model" />
         <VStatusDot v-if="model.metadata.deletionTimestamp" animate state="warning" text="删除中" />
         <ModelEnableSwitch :model="model" />
