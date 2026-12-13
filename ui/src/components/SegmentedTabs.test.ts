@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SegmentedTabs, { type Tab } from './SegmentedTabs.vue'
 
 const tabs: Tab[] = [
@@ -55,9 +55,10 @@ describe('SegmentedTabs', () => {
 
     firstOption.focus()
     await items[0]?.trigger('keydown', { key: 'ArrowRight' })
-    await flushPromises()
 
-    expect(wrapper.emitted('update:modelValue')).toContainEqual(['models'])
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('update:modelValue')).toContainEqual(['models'])
+    })
     expect(items[1]?.attributes('data-state')).toBe('checked')
   })
 })

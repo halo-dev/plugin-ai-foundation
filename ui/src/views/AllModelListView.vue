@@ -75,7 +75,7 @@ function openProviderConfig() {
 }
 </script>
 <template>
-  <div class=":uno: p-2">
+  <div>
     <VCard :body-class="['!p-0']">
       <template #header>
         <div class=":uno: px-4 py-3 bg-white w-full block">
@@ -109,17 +109,14 @@ function openProviderConfig() {
                   ...MODEL_FEATURE_OPTIONS,
                 ]"
               />
-              <button
-                type="button"
-                class=":uno: group p-1 rounded cursor-pointer hover:bg-gray-200"
-                @click="refetch()"
-                v-tooltip="`刷新`"
-              >
-                <IconRefreshLine
-                  :class="{ ':uno: animate-ai-foundation-spin text-gray-900': isFetching }"
-                  class=":uno: text-gray-600 h-4 w-4 group-hover:text-gray-900"
-                />
-              </button>
+              <VButton variant="ghost" size="sm" label="刷新" @click="refetch()">
+                <template #icon>
+                  <IconRefreshLine
+                    class=":uno: size-4"
+                    :class="{ ':uno: animate-ai-foundation-spin': isFetching }"
+                  />
+                </template>
+              </VButton>
             </VSpace>
           </div>
         </div>

@@ -170,7 +170,7 @@ const testConnectivityMutation = useMutation({
               </template>
               编辑
             </VButton>
-            <VButton type="danger" size="sm" @click="handleDelete" ghost>
+            <VButton color="danger" variant="ghost" size="sm" @click="handleDelete">
               <template #icon>
                 <MingcuteDelete2Line />
               </template>

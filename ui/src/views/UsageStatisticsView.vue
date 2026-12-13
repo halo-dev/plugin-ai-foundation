@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class=":uno: usage-page :uno: p-2 flex flex-col gap-3">
+  <div class=":uno: usage-page flex flex-col gap-3">
     <UsageHealthAlert :health="healthQuery.data.value" :error="healthQuery.isError.value" />
 
     <VCard :body-class="['!p-0']">
@@ -208,10 +208,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 @layer halo-plugins.ai-foundation {
-.usage-page {
-  width: 100%;
-  max-width: 1600px;
-  margin-inline: auto;
-}
+  .usage-page {
+    width: 100%;
+    max-width: 1600px;
+    margin-inline: auto;
+  }
 }
 </style>
