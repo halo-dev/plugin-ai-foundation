@@ -65,7 +65,7 @@ const statusText = computed(() => {
       :disabled="disabled || isSyncing"
       @click="$emit('refresh')"
     >
-      <IconRefreshLine :class="{ ':uno: animate-spin': isSyncing }" />
+      <IconRefreshLine :class="{ ':uno: animate-ai-foundation-spin': isSyncing }" />
     </VButton>
   </div>
 </template>

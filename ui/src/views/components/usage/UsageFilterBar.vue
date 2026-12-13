@@ -125,7 +125,7 @@ function update(patch: Partial<UsageFilterState>) {
           circle
           @click="emit('refresh')"
         >
-          <IconRefreshLine :class="{ ':uno: animate-spin': fetching }" />
+          <IconRefreshLine :class="{ ':uno: animate-ai-foundation-spin': fetching }" />
         </VButton>
         <VDropdown placement="bottom-end" :distance="6">
           <VButton size="sm" ghost aria-label="自动刷新周期">

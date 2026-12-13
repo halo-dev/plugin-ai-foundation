@@ -16,6 +16,11 @@ export default defineConfig({
     formkitVariants(),
   ],
   theme: {
+    animation: {
+      keyframes: {
+        'ai-foundation-spin': '{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}',
+      },
+    },
     colors: {
       white: 'var(--ui-color-surface)',
       slate: gray,

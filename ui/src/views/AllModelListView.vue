@@ -116,7 +116,7 @@ function openProviderConfig() {
                 v-tooltip="`刷新`"
               >
                 <IconRefreshLine
-                  :class="{ ':uno: animate-spin text-gray-900': isFetching }"
+                  :class="{ ':uno: animate-ai-foundation-spin text-gray-900': isFetching }"
                   class=":uno: text-gray-600 h-4 w-4 group-hover:text-gray-900"
                 />
               </button>

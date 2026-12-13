@@ -56,7 +56,7 @@ function linkItems(caller: CallerPluginInfo) {
               v-tooltip="`刷新`"
             >
               <IconRefreshLine
-                :class="{ ':uno: animate-spin text-gray-900': isFetching }"
+                :class="{ ':uno: animate-ai-foundation-spin text-gray-900': isFetching }"
                 class=":uno: text-gray-600 size-4 group-hover:text-gray-900"
               />
             </button>

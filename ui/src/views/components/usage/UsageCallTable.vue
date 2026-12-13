@@ -247,9 +247,9 @@ function durationClass(call: UsageCallItem) {
   height: 14px;
   border-radius: 4px;
   background: var(--ui-color-surface-muted);
-  animation: usage-skel-pulse 1.2s ease-in-out infinite;
+  animation: ai-foundation-usage-skel-pulse 1.2s ease-in-out infinite;
 }
-@keyframes usage-skel-pulse {
+@keyframes ai-foundation-usage-skel-pulse {
   50% {
     opacity: 0.5;
   }

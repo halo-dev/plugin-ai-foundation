@@ -71,7 +71,10 @@ const testModeTabs: Tab[] = [
             v-tooltip="`刷新模型`"
             @click="$emit('refresh')"
           >
-            <IconRefreshLine class=":uno: size-3.5" :class="{ ':uno: animate-spin': isFetching }" />
+            <IconRefreshLine
+              class=":uno: size-3.5"
+              :class="{ ':uno: animate-ai-foundation-spin': isFetching }"
+            />
           </button>
           <button
             v-if="mode === 'chat'"
