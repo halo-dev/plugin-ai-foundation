@@ -196,18 +196,13 @@ function update(patch: Partial<UsageFilterState>) {
         :items="[ALL_OPTION, ...USAGE_STATUS_OPTIONS]"
         @update:model-value="update({ status: $event || undefined })"
       />
-      <VButton
-        size="sm"
-        class=":uno: usage-filter-more"
-        :aria-expanded="expanded"
-        @click="expanded = !expanded"
+      <VButton size="sm" :aria-expanded="expanded" @click="expanded = !expanded"
         ><template #icon><MingcuteFilterLine /></template>更多筛选</VButton
       >
       <VButton
         v-if="hasDimensionFilters"
         size="sm"
         ghost
-        class=":uno: usage-filter-more"
         aria-label="清除筛选"
         @click="emit('clear')"
         >清除筛选</VButton
@@ -256,15 +251,12 @@ function update(patch: Partial<UsageFilterState>) {
 
 <style scoped>
 @layer halo-plugins.ai-foundation {
-.usage-filter-more {
-  height: 32px;
-}
 .usage-feature-input {
   width: 180px;
-  height: 32px;
+  height: var(--ui-control-height-sm);
   min-width: 0;
   border: 1px solid var(--ui-color-input);
-  border-radius: 4px;
+  border-radius: var(--ui-radius);
   background: var(--ui-color-surface);
   padding: 0 10px;
   font-size: 12px;

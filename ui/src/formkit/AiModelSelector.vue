@@ -440,7 +440,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
         >
           <div class=":uno: p-1 border-b border-gray-100">
             <div
-              class=":uno: px-2 border border-gray-200 rounded bg-gray-50 flex gap-1.5 h-8 items-center"
+              class=":uno: px-2 border border-gray-200 rounded-base bg-gray-50 flex gap-1.5 h-8 items-center"
             >
               <MingcuteSearchLine class=":uno: text-gray-500 flex-none size-4" aria-hidden="true" />
               <input
@@ -609,7 +609,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
   z-index: 9999;
   overflow: hidden;
   border: 1px solid var(--ui-color-border);
-  border-radius: 0.375rem;
+  border-radius: var(--ui-radius);
   background-color: var(--ui-color-surface-elevated);
   box-shadow: var(--ui-shadow-lg);
 }
