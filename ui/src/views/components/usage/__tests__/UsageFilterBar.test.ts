@@ -158,6 +158,8 @@ describe('UsageFilterBar', () => {
       featureInvalid: true,
     })
     expect(invalid.text()).toContain('当前输入不会生效')
+    expect(invalid.find('.usage-feature-control').attributes('data-invalid')).toBe('true')
+    expect(invalid.find('input[aria-label="功能标识"]').attributes('aria-invalid')).toBe('true')
   })
 
   it('emits refresh and reset actions', async () => {
