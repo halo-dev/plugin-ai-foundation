@@ -69,7 +69,7 @@ const testModeTabs: Tab[] = [
         <div class=":uno: flex flex-none gap-1 items-center">
           <button
             type="button"
-            class=":uno: group text-slate-500 border border-slate-200 rounded-lg bg-white inline-flex size-9 shadow-sm transition-colors items-center justify-center hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50"
+            class=":uno: group text-slate-500 border border-slate-200 rounded-base bg-white inline-flex size-control-md shadow-sm transition-colors items-center justify-center hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50"
             v-tooltip="`刷新模型`"
             @click="$emit('refresh')"
           >
@@ -81,7 +81,7 @@ const testModeTabs: Tab[] = [
           <button
             v-if="mode === 'chat'"
             type="button"
-            class=":uno: group text-slate-500 border border-slate-200 rounded-lg bg-white inline-flex size-9 shadow-sm transition-colors items-center justify-center hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50"
+            class=":uno: group text-slate-500 border border-slate-200 rounded-base bg-white inline-flex size-control-md shadow-sm transition-colors items-center justify-center hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50"
             v-tooltip="`清空会话`"
             @click="$emit('clear')"
           >
