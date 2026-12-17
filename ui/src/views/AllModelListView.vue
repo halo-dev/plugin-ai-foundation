@@ -78,7 +78,7 @@ function openProviderConfig() {
   <div>
     <VCard :body-class="['!p-0']">
       <template #header>
-        <div class=":uno: px-4 py-3 bg-white w-full block">
+        <div class=":uno: px-4 py-3 w-full block">
           <div class=":uno: mb-3 flex flex-col gap-1 min-w-0">
             <div class=":uno: text-sm text-gray-950 font-semibold">模型列表</div>
             <div class=":uno: text-xs text-gray-500">{{ resultText }}</div>
