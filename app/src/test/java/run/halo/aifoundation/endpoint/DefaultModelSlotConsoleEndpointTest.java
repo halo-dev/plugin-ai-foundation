@@ -103,6 +103,17 @@ class DefaultModelSlotConsoleEndpointTest {
     }
 
     @Test
+    void updateDefaultModelSlots_rejectsEmptyBody() {
+        webTestClient
+                .put()
+                .uri("/default-model-slots")
+                .contentType(MediaType.APPLICATION_JSON)
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
     void updateDefaultModelSlots_rejectsMissingModel() {
         var slots = slots("missing", null);
         when(client.fetch(AiModel.class, "missing")).thenReturn(Mono.empty());

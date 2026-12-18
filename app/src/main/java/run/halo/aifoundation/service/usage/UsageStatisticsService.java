@@ -220,7 +220,7 @@ public class UsageStatisticsService implements run.halo.aifoundation.service.obs
                             query.modelName(),
                             query.modelType(),
                             query.operation(),
-                            query.status(),
+                            query.statuses(),
                             query.usageQuality(),
                             query.resolution(),
                             query.timeZone())

@@ -7,6 +7,7 @@ import static org.springdoc.webflux.core.fn.SpringdocRouteBuilder.route;
 
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -179,16 +180,21 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
     }
 
     private Mono<ServerResponse> createProvider(ServerRequest request) {
-        return request.bodyToMono(AiProvider.class)
+        return requireBody(request.bodyToMono(AiProvider.class))
                 .flatMap(provider -> validateAndSaveProvider(provider, null))
                 .flatMap(created -> ServerResponse.ok().bodyValue(created));
     }
 
     private Mono<ServerResponse> updateProvider(ServerRequest request) {
         var name = request.pathVariable("name");
-        return request.bodyToMono(AiProvider.class)
+        return requireBody(request.bodyToMono(AiProvider.class))
                 .flatMap(provider -> validateAndSaveProvider(provider, name))
                 .flatMap(updated -> ServerResponse.ok().bodyValue(updated));
+    }
+
+    private static <T> Mono<T> requireBody(Mono<T> body) {
+        return body.switchIfEmpty(
+                Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "request body is required")));
     }
 
     private Mono<AiProvider> validateAndSaveProvider(AiProvider provider, String existingName) {
@@ -288,16 +294,32 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
         return client.fetch(AiProvider.class, name)
                 .switchIfEmpty(
                         Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found: " + name)))
-                .flatMap(provider -> deleteProviderModels(name).then(client.delete(provider)))
-                .then(ServerResponse.noContent().build());
+                .flatMap(provider -> deleteProviderModels(name).flatMap(result -> {
+                    if (!result.failedModels().isEmpty()) {
+                        return ServerResponse.status(HttpStatus.CONFLICT).bodyValue(result);
+                    }
+                    return client.delete(provider)
+                            .then(ServerResponse.noContent().build());
+                }));
     }
 
-    private Mono<Void> deleteProviderModels(String providerName) {
+    private Mono<ProviderModelDeletionResult> deleteProviderModels(String providerName) {
         var listOptions = SelectorUtil.labelAndFieldSelectorToListOptions(
                 List.of(), List.of("spec.providerName=" + providerName));
+        var deleted = new ArrayList<String>();
+        var failed = new ArrayList<ModelDeletionFailure>();
         return client.listAll(AiModel.class, listOptions, null)
-                .flatMap(client::delete)
-                .then();
+                .concatMap(model -> {
+                    var modelName = model.getMetadata().getName();
+                    return client.delete(model)
+                            .doOnSuccess(ignored -> deleted.add(modelName))
+                            .onErrorResume(error -> {
+                                failed.add(new ModelDeletionFailure(modelName, deletionErrorMessage(error)));
+                                return Mono.empty();
+                            });
+                })
+                .then(Mono.fromSupplier(() -> new ProviderModelDeletionResult(
+                        providerName, false, List.copyOf(deleted), List.copyOf(failed))));
     }
 
     private Mono<ServerResponse> discoverModels(ServerRequest request) {
@@ -306,23 +328,17 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
         return client.fetch(AiProvider.class, name)
                 .switchIfEmpty(
                         Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found: " + name)))
-                .flatMap(provider -> {
+                .flatMap(provider -> resolveProviderType(provider).flatMap(providerType -> {
                     var secretName = provider.getSpec().getApiKeySecretName();
                     return secretResolver
                             .resolveApiKey(secretName)
-                            .flatMap(apiKey -> discoverModelsViaProviderType(provider, apiKey));
-                });
+                            .flatMap(apiKey -> discoverModelsViaProviderType(provider, providerType, apiKey));
+                }));
     }
 
-    private Mono<ServerResponse> discoverModelsViaProviderType(AiProvider provider, String apiKey) {
+    private Mono<ServerResponse> discoverModelsViaProviderType(
+            AiProvider provider, AiProviderType providerType, String apiKey) {
         var providerName = provider.getMetadata().getName();
-        AiProviderType providerType;
-        try {
-            providerType =
-                    providerClientCache.getProviderType(provider.getSpec().getProviderType());
-        } catch (IllegalArgumentException e) {
-            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage()));
-        }
         return providerType
                 .discoverModels(provider, apiKey)
                 .map(models -> catalogEnricher.enrich(provider, providerType, models))
@@ -357,11 +373,11 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
         return client.fetch(AiProvider.class, name)
                 .switchIfEmpty(
                         Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found: " + name)))
-                .flatMap(provider -> {
+                .flatMap(provider -> resolveProviderType(provider).flatMap(providerType -> {
                     var secretName = provider.getSpec().getApiKeySecretName();
                     return secretResolver
                             .resolveApiKey(secretName)
-                            .flatMap(apiKey -> performConnectivityCheck(provider, apiKey))
+                            .flatMap(apiKey -> performConnectivityCheck(provider, providerType, apiKey))
                             .flatMap(result -> updateConnectivityStatus(provider, result))
                             .flatMap(updated -> ServerResponse.ok()
                                     .contentType(MediaType.APPLICATION_JSON)
@@ -379,7 +395,22 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
                                                     updated.getStatus()
                                                             .getLastCheckedAt()
                                                             .toString())));
-                });
+                }));
+    }
+
+    private Mono<AiProviderType> resolveProviderType(AiProvider provider) {
+        if (provider.getSpec() == null) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provider spec is required"));
+        }
+        var providerType = provider.getSpec().getProviderType();
+        if (providerType == null || !providerClientCache.getProviderTypeMap().containsKey(providerType)) {
+            return Mono.error(new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unsupported provider type: " + providerType
+                            + ". Supported types: "
+                            + providerClientCache.getProviderTypeMap().keySet()));
+        }
+        return Mono.just(providerClientCache.getProviderType(providerType));
     }
 
     private Mono<AiProvider> updateConnectivityStatus(AiProvider provider, ConnectivityResult result) {
@@ -394,10 +425,11 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
         return client.update(provider);
     }
 
-    private Mono<ConnectivityResult> performConnectivityCheck(AiProvider provider, String apiKey) {
+    private Mono<ConnectivityResult> performConnectivityCheck(
+            AiProvider provider, AiProviderType providerType, String apiKey) {
         providerClientCache.invalidate(provider.getMetadata().getName());
-        var type = providerClientCache.getProviderType(provider.getSpec().getProviderType());
-        return type.discoverModels(provider, apiKey)
+        return providerType
+                .discoverModels(provider, apiKey)
                 .map(models -> new ConnectivityResult(true, "Connectivity check passed"))
                 .onErrorResume(e -> {
                     log.warn(
@@ -407,6 +439,20 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
                     return Mono.just(new ConnectivityResult(false, e.getMessage()));
                 });
     }
+
+    private static String deletionErrorMessage(Throwable error) {
+        return error.getMessage() != null
+                ? error.getMessage()
+                : error.getClass().getSimpleName();
+    }
+
+    public record ProviderModelDeletionResult(
+            String providerName,
+            boolean providerDeleted,
+            List<String> deletedModels,
+            List<ModelDeletionFailure> failedModels) {}
+
+    public record ModelDeletionFailure(String name, String message) {}
 
     record ConnectivityResult(boolean success, String message) {
         boolean isSuccess() {
