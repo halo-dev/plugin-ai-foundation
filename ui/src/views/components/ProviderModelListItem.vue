@@ -87,7 +87,7 @@ function handleDelete() {
     <template #end>
       <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end">
         <ModelBadgeGroup :model="model" />
-        <VStatusDot v-if="model.metadata.deletionTimestamp" animate state="warning" text="删除中" />
+        <VStatusDot v-if="model.metadata.deletionTimestamp" animate color="warning" text="删除中" />
         <ModelEnableSwitch :model="model" />
       </div>
     </template>

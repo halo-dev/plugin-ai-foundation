@@ -57,16 +57,20 @@ const UNIT_KIND_LABELS: Record<string, string> = {
   IMAGE_BATCH: '图像批次',
 }
 
-const STATUS_TAG_THEMES = {
-  SUCCEEDED: 'primary',
-  FAILED: 'danger',
-  TIMED_OUT: 'secondary',
-  CANCELLED: 'default',
-  ABANDONED: 'default',
-  IN_PROGRESS: 'secondary',
-} as const
+export type UsageStatusColor = 'success' | 'danger' | 'warning' | 'neutral'
+type UsageStatusTagProps = {
+  color: 'primary' | 'danger' | 'neutral'
+  variant?: 'solid'
+}
 
-type TagTheme = 'default' | 'primary' | 'secondary' | 'danger'
+const STATUS_TAG_PROPS: Record<string, UsageStatusTagProps> = {
+  SUCCEEDED: { color: 'primary' },
+  FAILED: { color: 'danger' },
+  TIMED_OUT: { color: 'neutral', variant: 'solid' },
+  CANCELLED: { color: 'neutral' },
+  ABANDONED: { color: 'neutral' },
+  IN_PROGRESS: { color: 'neutral', variant: 'solid' },
+}
 
 const INTEGER_FORMATTER = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
@@ -106,22 +110,22 @@ export function usageUnitKindLabel(value?: string | null) {
   return labelOf(UNIT_KIND_LABELS, value)
 }
 
-export function usageStatusState(value?: string): 'success' | 'error' | 'warning' | 'default' {
+export function usageStatusColor(value?: string): UsageStatusColor {
   switch (value) {
     case 'SUCCEEDED':
       return 'success'
     case 'FAILED':
-      return 'error'
+      return 'danger'
     case 'TIMED_OUT':
     case 'ABANDONED':
       return 'warning'
     default:
-      return 'default'
+      return 'neutral'
   }
 }
 
-export function usageStatusTagTheme(value?: string | null): TagTheme {
-  return (STATUS_TAG_THEMES as Record<string, TagTheme>)[value || ''] || 'default'
+export function usageStatusTagProps(value?: string | null): UsageStatusTagProps {
+  return STATUS_TAG_PROPS[value || ''] || { color: 'neutral' }
 }
 
 /** 计数值展示：null/undefined 一律显示「未知」，绝不显示 0。 */

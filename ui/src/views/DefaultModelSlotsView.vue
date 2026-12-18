@@ -158,7 +158,8 @@ const updateMutation = useMutation({
       <template #footer>
         <VSpace class=":uno: justify-end">
           <VButton
-            type="secondary"
+            color="neutral"
+            variant="solid"
             :loading="updateMutation.isPending.value"
             @click="updateMutation.mutate()"
           >

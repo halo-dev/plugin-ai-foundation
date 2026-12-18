@@ -12,7 +12,7 @@ import {
   VEmpty,
   VLoading,
   VStatusDot,
-  type StatusDotState,
+  type StatusDotColor,
 } from '@halo-dev/components'
 import { utils } from '@halo-dev/ui-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -67,19 +67,19 @@ function handleDelete() {
   })
 }
 
-const STATUS_DOT_MAP: Record<AiProviderStatusPhaseEnum, { label: string; state: StatusDotState }> =
+const STATUS_DOT_MAP: Record<AiProviderStatusPhaseEnum, { label: string; color: StatusDotColor }> =
   {
     [AiProviderStatusPhaseEnum.Unknown]: {
       label: '未知',
-      state: 'default',
+      color: 'neutral',
     },
     [AiProviderStatusPhaseEnum.Ok]: {
       label: '正常',
-      state: 'success',
+      color: 'success',
     },
     [AiProviderStatusPhaseEnum.Error]: {
       label: '异常',
-      state: 'error',
+      color: 'danger',
     },
   }
 
@@ -187,11 +187,11 @@ const testConnectivityMutation = useMutation({
             <div>
               <VStatusDot
                 v-if="testConnectivityMutation.isPending.value"
-                state="warning"
+                color="warning"
                 text="检查中..."
                 animate
               />
-              <VStatusDot v-else :state="statusDot.state" :text="statusDot.label" />
+              <VStatusDot v-else :color="statusDot.color" :text="statusDot.label" />
             </div>
           </div>
           <div class=":uno: min-w-0 space-y-1">
@@ -227,7 +227,7 @@ const testConnectivityMutation = useMutation({
         >
           <div class=":uno: text-xs text-gray-500 font-medium">状态信息</div>
           <div class=":uno: min-w-0">
-            <VStatusDot :state="statusDot.state" :text="provider.status.message" />
+            <VStatusDot :color="statusDot.color" :text="provider.status.message" />
           </div>
         </div>
       </div>

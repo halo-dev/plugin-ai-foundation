@@ -529,7 +529,11 @@ function effectiveLabel(definition: ParameterDefinition) {
     </VCard>
 
     <div v-if="additionalDefinitions.length" class=":uno: pt-1 flex justify-center">
-      <VButton size="sm" ghost @click="showAdditionalMappings = !showAdditionalMappings">
+      <VButton
+        size="sm"
+        variant="ghost"
+        @click="showAdditionalMappings = !showAdditionalMappings"
+      >
         {{ showAdditionalMappings ? '收起更多参数' : '显示更多参数' }}
       </VButton>
     </div>

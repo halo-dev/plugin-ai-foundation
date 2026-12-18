@@ -129,7 +129,9 @@ function openProviderConfig() {
           <template #actions>
             <VSpace>
               <VButton :loading="isFetching" @click="refetch()"> 刷新 </VButton>
-              <VButton type="secondary" @click="openProviderConfig"> 配置模型 </VButton>
+              <VButton color="neutral" variant="solid" @click="openProviderConfig">
+                配置模型
+              </VButton>
             </VSpace>
           </template>
         </VEmpty>

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { AiProviderStatusPhaseEnum, type AiProvider } from '@/api/generated'
 import { useProviderType } from '@/composables/use-provider-types-fetch'
-import { VAvatar, VStatusDot, type StatusDotState } from '@halo-dev/components'
+import { VAvatar, VStatusDot, type StatusDotColor } from '@halo-dev/components'
 import { computed, toRefs } from 'vue'
 
 const props = defineProps<{
@@ -13,7 +13,7 @@ const { provider } = toRefs(props)
 
 const providerType = useProviderType(provider)
 
-const statusState = computed<StatusDotState>(() => {
+const statusColor = computed<StatusDotColor>(() => {
   if (props.provider.metadata.deletionTimestamp) {
     return 'warning'
   }
@@ -21,9 +21,9 @@ const statusState = computed<StatusDotState>(() => {
     case AiProviderStatusPhaseEnum.Ok:
       return 'success'
     case AiProviderStatusPhaseEnum.Error:
-      return 'error'
+      return 'danger'
     default:
-      return 'default'
+      return 'neutral'
   }
 })
 </script>
@@ -59,7 +59,7 @@ const statusState = computed<StatusDotState>(() => {
       </div>
     </div>
     <div class=":uno: flex-none">
-      <VStatusDot :state="statusState" :animate="!!provider.metadata.deletionTimestamp" />
+      <VStatusDot :color="statusColor" :animate="!!provider.metadata.deletionTimestamp" />
     </div>
   </button>
 </template>

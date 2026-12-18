@@ -143,7 +143,7 @@ defineExpose({ focus })
           @keydown="handleKeydown"
         />
         <VButton
-          type="default"
+          color="neutral"
           class=":uno: h-8 w-8 bottom-2 left-2 absolute !p-0 !rounded-md"
           :loading="isReadingFiles"
           :disabled="disabled || isStreaming"
@@ -155,7 +155,13 @@ defineExpose({ focus })
           <div v-if="modelValue.length" class=":uno: text-[11px] text-slate-400 pointer-events-none">
             {{ modelValue.length }}
           </div>
-          <VButton v-if="isStreaming" type="secondary" size="sm" @click="emit('stop')">
+          <VButton
+            v-if="isStreaming"
+            color="neutral"
+            variant="solid"
+            size="sm"
+            @click="emit('stop')"
+          >
             <template #icon>
               <RiStopCircleLine />
             </template>
@@ -163,7 +169,7 @@ defineExpose({ focus })
           </VButton>
           <VButton
             v-else
-            type="primary"
+            color="primary"
             :disabled="!canSend || disabled"
             @click="emit('send')"
             size="sm"

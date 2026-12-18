@@ -6,7 +6,7 @@ import {
   formatTokens,
   usageOperationLabel,
   usageStatusLabel,
-  usageStatusState,
+  usageStatusColor,
 } from '@/utils/usage'
 import {
   IconErrorWarning,
@@ -208,7 +208,7 @@ const columns = column.columns([
         <template #cell-status="{ original }">
           <div class=":uno: flex gap-1 items-center">
             <VStatusDot
-              :state="usageStatusState(original.status)"
+              :color="usageStatusColor(original.status)"
               :text="usageStatusLabel(original.status)"
             />
             <IconErrorWarning

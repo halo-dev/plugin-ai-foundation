@@ -338,7 +338,7 @@ function distanceToConversationBottom(element: HTMLElement) {
                     {{ embeddingInputs.length }}
                   </div>
                   <VButton
-                    type="primary"
+                    color="primary"
                     :loading="isEmbeddingTesting"
                     :disabled="!embeddingInputs.trim() || !selectedModel"
                     @click="runEmbeddingTest"

@@ -9,7 +9,10 @@ vi.mock('@halo-dev/components', async (importOriginal) => {
   return {
     ...actual,
     IconErrorWarning: defineComponent({ template: '<svg data-test="attention-icon" />' }),
-    VStatusDot: defineComponent({ props: ['text'], template: '<span>{{ text }}</span>' }),
+    VStatusDot: defineComponent({
+      props: ['color', 'text'],
+      template: '<span>{{ text }}</span>',
+    }),
     VEmpty: defineComponent({
       props: ['title', 'message'],
       template: '<div data-test="empty"><div>{{ title }}</div><div>{{ message }}</div></div>',

@@ -13,7 +13,7 @@ const global = {
   directives: { tooltip: tooltipStub },
   stubs: {
     VButton: { props: ['disabled'], template: '<button :disabled="disabled"><slot /></button>' },
-    VStatusDot: { props: ['state', 'animate'], template: '<span data-test="status-dot" />' },
+    VStatusDot: { props: ['color', 'animate'], template: '<span data-test="status-dot" />' },
     IconRefreshLine: { template: '<svg />' },
     IconInformation: { template: '<svg />' },
   },

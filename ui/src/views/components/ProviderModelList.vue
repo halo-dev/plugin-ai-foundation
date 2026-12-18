@@ -41,7 +41,7 @@ const creationModalVisible = shallowRef(false)
           </div>
         </div>
         <VDropdown>
-          <VButton type="secondary" size="sm">
+          <VButton color="neutral" variant="solid" size="sm">
             <template #icon>
               <IconAddCircle />
             </template>
@@ -64,7 +64,13 @@ const creationModalVisible = shallowRef(false)
     >
       <template #actions>
         <div class=":uno: flex flex-wrap gap-2 justify-center">
-          <VButton type="secondary" @click="discoveryModalVisible = true">从供应商获取</VButton>
+          <VButton
+            color="neutral"
+            variant="solid"
+            @click="discoveryModalVisible = true"
+          >
+            从供应商获取
+          </VButton>
           <VButton @click="creationModalVisible = true">手动添加</VButton>
         </div>
       </template>

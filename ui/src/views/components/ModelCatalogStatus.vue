@@ -12,8 +12,8 @@ defineEmits<{ refresh: [] }>()
 
 const isSyncing = computed(() => props.refreshing || props.status?.refreshing === true)
 
-const dotState = computed<'default' | 'success' | 'warning'>(() => {
-  if (!props.status?.available) return 'default'
+const dotColor = computed<'neutral' | 'success' | 'warning'>(() => {
+  if (!props.status?.available) return 'neutral'
   return props.status.stale || props.status.error ? 'warning' : 'success'
 })
 
@@ -43,7 +43,7 @@ const statusText = computed(() => {
     class=":uno: px-4 py-2 border-b border-gray-100 bg-white flex gap-3 items-center justify-between"
   >
     <div aria-live="polite" class=":uno: text-xs text-gray-500 flex gap-2 min-w-0 items-center">
-      <VStatusDot :state="dotState" :animate="isSyncing" />
+      <VStatusDot :color="dotColor" :animate="isSyncing" />
       <a
         href="https://models.dev"
         target="_blank"
@@ -60,8 +60,8 @@ const statusText = computed(() => {
       v-tooltip="'刷新 models.dev 能力目录（每 24 小时自动同步，不会修改已保存的模型）'"
       aria-label="刷新能力目录"
       size="sm"
-      ghost
-      circle
+      variant="ghost"
+      shape="circle"
       :disabled="disabled || isSyncing"
       @click="$emit('refresh')"
     >

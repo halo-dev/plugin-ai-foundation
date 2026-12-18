@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
     <VAlert
       v-if="!filters.valid.value"
       :closable="false"
-      type="warning"
+      color="warning"
       title="提示"
       description="开始日期需早于结束日期。"
       role="status"

@@ -180,8 +180,8 @@ function filePreviewUrl(file: WorkbenchFileReference) {
             生成中
           </span>
         </VTag>
-        <VTag v-else-if="message.state === 'stopped'" size="sm" theme="default"> 已停止 </VTag>
-        <VTag v-else-if="message.state === 'error'" size="sm" theme="danger">错误</VTag>
+        <VTag v-else-if="message.state === 'stopped'" size="sm" color="neutral"> 已停止 </VTag>
+        <VTag v-else-if="message.state === 'error'" size="sm" color="danger">错误</VTag>
       </div>
 
       <div

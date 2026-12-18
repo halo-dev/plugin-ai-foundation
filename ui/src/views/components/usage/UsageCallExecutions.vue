@@ -6,7 +6,7 @@ import {
   formatTokens,
   usageQualityLabel,
   usageStatusLabel,
-  usageStatusTagTheme,
+  usageStatusTagProps,
   usageUnitKindLabel,
 } from '@/utils/usage'
 import { VButton, VLoading, VTag } from '@halo-dev/components'
@@ -59,7 +59,7 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
             ></strong
           >
           <span class=":uno: usage-attempt">{{ attemptLabel(execution.attemptIndex) }}</span>
-          <VTag size="sm" :theme="usageStatusTagTheme(execution.status)">{{
+          <VTag size="sm" v-bind="usageStatusTagProps(execution.status)">{{
             usageStatusLabel(execution.status)
           }}</VTag>
         </div>

@@ -121,14 +121,14 @@ function update(patch: Partial<UsageFilterState>) {
           v-tooltip="'刷新'"
           aria-label="刷新"
           size="sm"
-          ghost
-          circle
+          variant="ghost"
+          shape="circle"
           @click="emit('refresh')"
         >
           <IconRefreshLine :class="{ ':uno: animate-ai-foundation-spin': fetching }" />
         </VButton>
         <VDropdown placement="bottom-end" :distance="6">
-          <VButton size="sm" ghost aria-label="自动刷新周期">
+          <VButton size="sm" variant="ghost" aria-label="自动刷新周期">
             {{ autoRefreshLabel }}
             <template #icon><MingcuteArrowDownLine /></template>
           </VButton>
@@ -146,7 +146,7 @@ function update(patch: Partial<UsageFilterState>) {
           </template>
         </VDropdown>
         <VDropdown placement="bottom-end" :distance="6">
-          <VButton aria-label="更多操作" circle ghost size="sm">
+          <VButton aria-label="更多操作" shape="circle" variant="ghost" size="sm">
             <MingcuteMore2Line />
           </VButton>
           <template #popper>
@@ -202,7 +202,7 @@ function update(patch: Partial<UsageFilterState>) {
       <VButton
         v-if="hasDimensionFilters"
         size="sm"
-        ghost
+        variant="ghost"
         aria-label="清除筛选"
         @click="emit('clear')"
         >清除筛选</VButton

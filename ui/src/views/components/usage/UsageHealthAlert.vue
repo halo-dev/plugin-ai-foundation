@@ -67,7 +67,7 @@ const timeDetails = computed(() => {
 <template>
   <VAlert
     v-if="unavailable || error"
-    :type="unavailable ? 'error' : 'warning'"
+    :color="unavailable ? 'danger' : 'warning'"
     :title="title"
     role="alert"
   >

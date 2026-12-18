@@ -111,7 +111,7 @@ function updateLevel(index: number, value: unknown) {
           @update:model-value="updateOption(optionIndex, 'label', $event)"
         />
         <VButton
-          ghost
+          variant="ghost"
           size="sm"
           class=":uno: decision-row-remove !p-0 !size-9"
           :disabled="disabled"
@@ -128,7 +128,7 @@ function updateLevel(index: number, value: unknown) {
         </VButton>
       </div>
       <VButton
-        ghost
+        variant="ghost"
         size="sm"
         :disabled="disabled"
         @click="update('options', [...question.options, { key: '', label: '' }])"
@@ -163,7 +163,7 @@ function updateLevel(index: number, value: unknown) {
           @update:model-value="updateLevel(levelIndex, $event)"
         />
         <VButton
-          ghost
+          variant="ghost"
           size="sm"
           class=":uno: decision-row-remove !p-0 !size-9"
           :disabled="disabled"
@@ -180,7 +180,7 @@ function updateLevel(index: number, value: unknown) {
         </VButton>
       </div>
       <VButton
-        ghost
+        variant="ghost"
         size="sm"
         :disabled="disabled"
         @click="update('levels', [...question.levels, ''])"
@@ -193,7 +193,7 @@ function updateLevel(index: number, value: unknown) {
 
     <div class=":uno: pt-4 border-t border-slate-100">
       <VButton
-        ghost
+        variant="ghost"
         size="sm"
         :disabled="disabled"
         :aria-label="`删除问题 ${index + 1}`"
