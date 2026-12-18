@@ -165,7 +165,7 @@ defineExpose({
         v-if="selectedProviderType?.description || selectedProviderType?.documentationUrl"
         #help
       >
-        <div class=":uno: mt-2 flex flex-col text-xs text-gray-500 space-y-1">
+        <div class=":uno: text-xs text-gray-500 mt-2 flex flex-col space-y-1">
           <div>{{ selectedProviderType?.description }}</div>
           <div v-if="selectedProviderType?.documentationUrl">
             文档地址：<a
@@ -290,7 +290,7 @@ defineExpose({
       title="参数映射"
       source-label="管理员配置"
     >
-      <p class=":uno: mb-3 text-xs text-gray-500">
+      <p class=":uno: text-xs text-gray-500 mb-3">
         将 AI Foundation
         的统一参数映射到当前供应商实际接受的字段。未修改的项目使用供应商类型内置默认值。
       </p>

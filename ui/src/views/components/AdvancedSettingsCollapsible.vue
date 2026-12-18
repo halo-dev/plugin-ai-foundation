@@ -25,18 +25,18 @@ onMounted(() => {
     <VCard :body-class="['!p-0']">
       <CollapsibleTrigger
         :data-content-ready="contentReady || undefined"
-        class=":uno: group min-h-11 w-full flex items-center justify-between gap-3 px-4 py-3 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+        class=":uno: group text-sm text-gray-700 px-4 py-3 text-left flex gap-3 min-h-11 w-full transition-colors items-center justify-between hover:bg-gray-50"
       >
-        <span class=":uno: flex items-center gap-2 font-medium">
+        <span class=":uno: font-medium flex gap-2 items-center">
           <IconArrowRight
-            class=":uno: h-4 w-4 text-gray-500 transition-transform group-data-[state=open]:rotate-90"
+            class=":uno: text-gray-500 h-4 w-4 transition-transform group-data-[state=open]:rotate-90"
           />
           {{ title }}
         </span>
         <span v-if="sourceLabel" class=":uno: text-xs text-gray-500">来源：{{ sourceLabel }}</span>
       </CollapsibleTrigger>
       <CollapsibleContent
-        class=":uno: border-t border-gray-100 px-4 py-4 space-y-4"
+        class=":uno: px-4 py-4 border-t border-gray-100 space-y-4"
         :style="{ display: isOpen ? undefined : 'none' }"
       >
         <slot />

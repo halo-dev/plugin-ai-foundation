@@ -19,7 +19,7 @@ defineProps<{
 
 <template>
   <div
-    class=":uno: min-h-0 flex-1 overflow-y-auto bg-[#f8fafc] px-4 py-5"
+    class=":uno: px-4 py-5 bg-surface-subtle flex-1 min-h-0 overflow-y-auto"
   >
     <div
       class=":uno: mx-auto max-w-5xl space-y-3"
@@ -27,9 +27,9 @@ defineProps<{
     >
       <div
         v-if="error"
-        class=":uno: border border-rose-200 rounded-lg bg-rose-50 text-sm text-rose-700 shadow-sm !px-4 !py-3"
+        class=":uno: text-sm text-rose-700 border border-rose-200 rounded-lg bg-rose-50 shadow-sm !px-4 !py-3"
       >
-        <div class=":uno: flex items-center gap-2 font-medium">
+        <div class=":uno: font-medium flex gap-2 items-center">
           <svg
             class=":uno: size-4"
             viewBox="0 0 24 24"
@@ -47,13 +47,13 @@ defineProps<{
 
       <div
         v-if="!result && !error"
-        class=":uno: border border-slate-200 rounded-lg border-dashed bg-white text-center shadow-sm !px-6 !py-12"
+        class=":uno: text-center border border-slate-200 rounded-lg border-dashed bg-white shadow-sm !px-6 !py-12"
       >
         <div
-          class=":uno: mx-auto mb-3 size-12 flex items-center justify-center border border-slate-200 rounded-lg bg-slate-50"
+          class=":uno: mx-auto mb-3 border border-slate-200 rounded-lg bg-slate-50 flex size-12 items-center justify-center"
         >
           <svg
-            class=":uno: size-5 text-slate-500"
+            class=":uno: text-slate-500 size-5"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -65,11 +65,11 @@ defineProps<{
           </svg>
         </div>
         <div class=":uno: text-sm text-slate-900 font-semibold">暂无嵌入测试结果</div>
-        <div class=":uno: mt-1 text-xs text-slate-500">输入多行文本后点击发送</div>
+        <div class=":uno: text-xs text-slate-500 mt-1">输入多行文本后点击发送</div>
       </div>
 
       <div v-if="result" class=":uno: border border-slate-200 rounded-lg bg-white shadow-sm !p-4">
-        <div class=":uno: flex flex-wrap items-center gap-2">
+        <div class=":uno: flex flex-wrap gap-2 items-center">
           <span class=":uno: text-sm text-slate-950 font-semibold">结果</span>
           <VTag size="sm">{{ result.embeddingsCount }} 个向量</VTag>
           <VTag v-if="result.usage?.tokens !== undefined" size="sm">
@@ -82,7 +82,7 @@ defineProps<{
 
         <div
           v-if="result.firstPairSimilarity !== undefined"
-          class=":uno: mt-3 border border-slate-100 rounded-lg bg-slate-50 text-sm !px-4 !py-3"
+          class=":uno: text-sm mt-3 border border-slate-100 rounded-lg bg-slate-50 !px-4 !py-3"
         >
           <div class=":uno: flex items-center justify-between">
             <span class=":uno: text-slate-600">前两个输入的 cosine similarity</span>
@@ -90,9 +90,9 @@ defineProps<{
               {{ result.firstPairSimilarity.toFixed(4) }}
             </span>
           </div>
-          <div class=":uno: mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+          <div class=":uno: mt-2 rounded-full bg-slate-200 h-1.5 w-full overflow-hidden">
             <div
-              class=":uno: h-full rounded-full bg-teal-600 transition-all"
+              class=":uno: rounded-full bg-teal-600 h-full transition-all"
               :style="{ width: `${Math.min(result.firstPairSimilarity * 100, 100)}%` }"
             />
           </div>
@@ -102,19 +102,19 @@ defineProps<{
           <div
             v-for="item in result.embeddings"
             :key="item.index"
-            class=":uno: border border-slate-100 rounded-lg bg-slate-50/70 transition-colors hover:bg-slate-50 !px-3 !py-2.5"
+            class=":uno: border border-slate-100 rounded-lg bg-slate-50/70 transition-colors !px-3 !py-2.5 hover:bg-slate-50"
           >
             <div class=":uno: flex items-center justify-between">
               <span class=":uno: text-xs text-slate-500 font-medium"
                 >#{{ (item.index ?? 0) + 1 }}</span
               >
               <span
-                class=":uno: border border-slate-200 rounded-md bg-white text-xs text-slate-600 !px-1.5 !py-0.5"
+                class=":uno: text-xs text-slate-600 border border-slate-200 rounded-md bg-white !px-1.5 !py-0.5"
                 >{{ item.dimensions }} 维</span
               >
             </div>
             <div
-              class=":uno: mt-1.5 break-all border border-slate-800 rounded-md bg-slate-950 text-xs text-slate-300 font-mono !px-3 !py-2"
+              class=":uno: text-xs text-code-foreground font-mono mt-1.5 border border-border rounded-md bg-code break-all !px-3 !py-2"
             >
               [{{ (item.preview || []).map((value) => Number(value).toFixed(4)).join(', ') }}]
             </div>
@@ -125,7 +125,7 @@ defineProps<{
           v-if="result.warnings?.length"
           class=":uno: mt-3 border border-slate-200 rounded-lg bg-slate-50 !px-3 !py-2"
         >
-          <div class=":uno: flex items-center gap-1.5 text-xs text-slate-700 font-medium">
+          <div class=":uno: text-xs text-slate-700 font-medium flex gap-1.5 items-center">
             <svg
               class=":uno: size-3.5"
               viewBox="0 0 24 24"
@@ -139,7 +139,7 @@ defineProps<{
             </svg>
             Warnings
           </div>
-          <ul class=":uno: mt-1 text-xs text-slate-600 space-y-0.5">
+          <ul class=":uno: text-xs text-slate-600 mt-1 space-y-0.5">
             <li v-for="warning in result.warnings" :key="`${warning.code}-${warning.message}`">
               <span class=":uno: text-slate-500">{{ warning.code }}</span>
               <span v-if="warning.message">: {{ warning.message }}</span>
@@ -147,10 +147,10 @@ defineProps<{
           </ul>
         </div>
 
-        <details class=":uno: mt-3 text-xs text-slate-600">
-          <summary class=":uno: cursor-pointer select-none font-medium">诊断信息</summary>
+        <details class=":uno: text-xs text-slate-600 mt-3">
+          <summary class=":uno: font-medium cursor-pointer select-none">诊断信息</summary>
           <pre
-            class=":uno: mt-2 overflow-auto rounded-md bg-slate-950 text-xs text-slate-100 !p-3"
+            class=":uno: text-xs text-code-foreground mt-2 rounded-md bg-code overflow-auto !p-3"
             >{{
               JSON.stringify(
                 {

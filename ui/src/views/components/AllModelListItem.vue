@@ -107,7 +107,7 @@ const modelDescription = computed(() => {
       </VEntityField>
     </template>
     <template #end>
-      <div class=":uno: flex flex-wrap items-center justify-end gap-2">
+      <div class=":uno: flex flex-wrap gap-2 items-center justify-end">
         <ModelBadgeGroup :model="model" />
         <VStatusDot v-if="model.metadata.deletionTimestamp" animate state="warning" text="删除中" />
         <ModelEnableSwitch :model="model" />

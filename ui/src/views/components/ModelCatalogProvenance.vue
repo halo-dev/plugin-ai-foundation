@@ -51,9 +51,9 @@ const detail = computed(() =>
   <p
     v-if="match.fields?.length"
     v-tooltip="detail"
-    class=":uno: max-w-full inline-flex items-center gap-1 text-xs text-gray-400"
+    class=":uno: text-xs text-gray-400 inline-flex gap-1 max-w-full items-center"
   >
-    <IconInformation class=":uno: size-3.5 flex-none" />
+    <IconInformation class=":uno: flex-none size-3.5" />
     <span class=":uno: truncate">{{ summary }}</span>
   </p>
 </template>

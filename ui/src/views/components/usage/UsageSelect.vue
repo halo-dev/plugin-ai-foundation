@@ -71,7 +71,7 @@ function moveFocus(event: KeyboardEvent) {
     <template #popper>
       <div class=":uno: usage-select-menu" @keydown="moveFocus">
         <div v-if="searchable" class=":uno: usage-select-search">
-          <IconSearch class=":uno: size-4 shrink-0 text-gray-400" />
+          <IconSearch class=":uno: text-gray-400 shrink-0 size-4" />
           <input
             v-model="keyword"
             type="search"
@@ -90,7 +90,7 @@ function moveFocus(event: KeyboardEvent) {
             :aria-pressed="item.value === modelValue"
             @click="emit('update:modelValue', item.value)"
           >
-            <span class=":uno: min-w-0 flex-1">
+            <span class=":uno: flex-1 min-w-0">
               <span class=":uno: usage-select-option-label">{{ item.label }}</span>
               <span v-if="item.description" class=":uno: usage-select-description">{{
                 item.description
@@ -108,14 +108,14 @@ function moveFocus(event: KeyboardEvent) {
             class=":uno: usage-select-option"
             @click="emit('update:modelValue', customValue)"
           >
-            <span class=":uno: min-w-0 flex-1">
+            <span class=":uno: flex-1 min-w-0">
               <span class=":uno: usage-select-option-label">历史标识：{{ customValue }}</span>
               <span class=":uno: usage-select-description">按已删除资源的完整标识查询</span>
             </span>
           </button>
           <p
             v-if="!filtered.length && !customValue"
-            class=":uno: px-3 py-6 text-center text-sm text-gray-500"
+            class=":uno: text-sm text-gray-500 px-3 py-6 text-center"
             role="status"
           >
             没有匹配的选项
@@ -136,24 +136,24 @@ function moveFocus(event: KeyboardEvent) {
   max-width: 260px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-border);
   border-radius: 4px;
-  background: white;
+  background: var(--ui-color-surface);
   font-size: 12px;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   cursor: pointer;
 }
 .usage-select-trigger:hover,
 .usage-select-trigger:focus-visible {
-  background: #f9fafb;
-  border-color: #9ca3af;
+  background: var(--ui-color-surface-subtle);
+  border-color: var(--ui-color-border-strong);
 }
 .usage-select-trigger.is-active {
-  border-color: #d1d5db;
+  border-color: var(--ui-color-border-strong);
 }
 .usage-select-label {
   flex-shrink: 0;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 .usage-select-value {
   overflow: hidden;
@@ -177,7 +177,7 @@ function moveFocus(event: KeyboardEvent) {
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--ui-color-border);
 }
 .usage-select-search input {
   min-width: 0;
@@ -203,29 +203,29 @@ function moveFocus(event: KeyboardEvent) {
   border-radius: 4px;
   padding: 8px 10px;
   text-align: left;
-  background: white;
+  background: var(--ui-color-surface);
   cursor: pointer;
 }
 .usage-select-option:hover,
 .usage-select-option:focus-visible,
 .usage-select-option[aria-pressed='true'] {
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
   outline: none;
 }
 .usage-select-option:focus-visible {
-  box-shadow: inset 0 0 0 1px #9ca3af;
+  box-shadow: inset 0 0 0 1px var(--ui-color-border-strong);
 }
 .usage-select-option-label {
   display: block;
   font-size: 13px;
   line-height: 20px;
-  color: #111827;
+  color: var(--ui-color-foreground);
   overflow-wrap: anywhere;
 }
 .usage-select-description {
   display: block;
   margin-top: 2px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 11px;
   line-height: 16px;
   overflow-wrap: anywhere;
@@ -233,7 +233,7 @@ function moveFocus(event: KeyboardEvent) {
 .usage-select-check {
   width: 14px;
   flex-shrink: 0;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 }
 </style>

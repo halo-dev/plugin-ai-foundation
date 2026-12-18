@@ -106,16 +106,16 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
 .usage-executions-heading h4 {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 .usage-executions-heading > span {
   font-size: 12px;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
 }
 .usage-executions-message {
   font-size: 12px;
   line-height: 20px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -127,9 +127,9 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
 }
 .usage-execution {
   padding: 14px 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-border);
   border-radius: 4px;
-  background: white;
+  background: var(--ui-color-surface);
 }
 .usage-execution-title {
   display: flex;
@@ -139,12 +139,12 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
   font-size: 12px;
 }
 .usage-execution-title strong {
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-size: 13px;
   font-weight: 600;
 }
 .usage-attempt {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   margin-right: auto;
 }
 .usage-execution-metrics {
@@ -155,11 +155,11 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
 }
 .usage-execution-metrics dt {
   font-size: 11px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 .usage-execution-metrics dd {
   margin-top: 4px;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 16px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -171,15 +171,15 @@ const emit = defineEmits<{ (event: 'retry'): void }>()
   flex-wrap: wrap;
   gap: 4px 12px;
   font-size: 11px;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
 }
 .usage-execution-error {
-  color: #b91c1c;
+  color: var(--ui-color-danger-strong);
   font-size: 12px;
   line-height: 20px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid #fee2e2;
+  border-top: 1px solid var(--ui-color-danger-soft);
   overflow-wrap: anywhere;
 }
 @media (max-width: 639px) {
