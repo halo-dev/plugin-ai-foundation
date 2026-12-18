@@ -3,11 +3,12 @@ import { useModelsFetch } from '@/composables/use-models-fetch'
 import { AI_FOUNDATION_ROUTE_NAMES } from '@/routes'
 import { MODEL_FEATURE_OPTIONS, MODEL_TYPE_OPTIONS } from '@/types'
 import {
-  IconRefreshLine,
   VButton,
   VCard,
   VEmpty,
   VEntityContainer,
+  VFilterDropdown,
+  VListToolbar,
   VLoading,
   VSpace,
 } from '@halo-dev/components'
@@ -75,53 +76,40 @@ function openProviderConfig() {
 }
 </script>
 <template>
-  <div class=":uno: p-2">
+  <div>
     <VCard :body-class="['!p-0']">
       <template #header>
-        <div class=":uno: px-4 py-3 bg-white w-full block">
+        <div class=":uno: px-4 py-3 w-full block">
           <div class=":uno: mb-3 flex flex-col gap-1 min-w-0">
             <div class=":uno: text-sm text-gray-950 font-semibold">模型列表</div>
             <div class=":uno: text-xs text-gray-500">{{ resultText }}</div>
           </div>
-          <div class=":uno: flex flex-col flex-wrap gap-3 items-start lg:flex-row lg:items-center">
-            <div class=":uno: flex flex-1 gap-2 w-full items-center lg:w-auto">
+          <VListToolbar
+            :item-count="filteredModels.length"
+            :refreshing="isFetching"
+            @clear-filters="handleClearFilters"
+            @refresh="refetch()"
+          >
+            <template #search>
               <SearchInput sync v-model="keyword" />
-            </div>
-            <VSpace>
-              <FilterCleanButton v-if="hasFilters" @click="handleClearFilters" />
-              <FilterDropdown
+            </template>
+            <template #filters>
+              <VFilterDropdown
                 v-model="modelTypeFilter"
                 label="类型"
-                :items="[
-                  {
-                    label: '全部',
-                  },
-                  ...MODEL_TYPE_OPTIONS,
-                ]"
+                :options="[...MODEL_TYPE_OPTIONS]"
+                show-clear-option
+                clear-label="全部"
               />
-              <FilterDropdown
+              <VFilterDropdown
                 v-model="featureFilter"
                 label="特性"
-                :items="[
-                  {
-                    label: '全部',
-                  },
-                  ...MODEL_FEATURE_OPTIONS,
-                ]"
+                :options="[...MODEL_FEATURE_OPTIONS]"
+                show-clear-option
+                clear-label="全部"
               />
-              <button
-                type="button"
-                class=":uno: group p-1 rounded cursor-pointer hover:bg-gray-200"
-                @click="refetch()"
-                v-tooltip="`刷新`"
-              >
-                <IconRefreshLine
-                  :class="{ ':uno: animate-ai-foundation-spin text-gray-900': isFetching }"
-                  class=":uno: text-gray-600 h-4 w-4 group-hover:text-gray-900"
-                />
-              </button>
-            </VSpace>
-          </div>
+            </template>
+          </VListToolbar>
         </div>
       </template>
 
@@ -132,7 +120,9 @@ function openProviderConfig() {
           <template #actions>
             <VSpace>
               <VButton :loading="isFetching" @click="refetch()"> 刷新 </VButton>
-              <VButton type="secondary" @click="openProviderConfig"> 配置模型 </VButton>
+              <VButton color="neutral" variant="solid" @click="openProviderConfig">
+                配置模型
+              </VButton>
             </VSpace>
           </template>
         </VEmpty>

@@ -152,7 +152,8 @@ function onSubmit(data: ModelFormState) {
     <template #footer>
       <VSpace>
         <VButton
-          type="secondary"
+          color="neutral"
+          variant="solid"
           :loading="isPending || form?.isSubmitting"
           @click="form?.submit()"
         >

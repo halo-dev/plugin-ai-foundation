@@ -236,7 +236,7 @@ function distanceToConversationBottom(element: HTMLElement) {
 </script>
 
 <template>
-  <div class=":uno: p-2 bg-background h-[calc(100vh-7.5rem)] min-h-[34rem]">
+  <div class=":uno: h-full min-h-0">
     <VLoading v-if="isLoading" />
 
     <VEmpty
@@ -338,7 +338,7 @@ function distanceToConversationBottom(element: HTMLElement) {
                     {{ embeddingInputs.length }}
                   </div>
                   <VButton
-                    type="primary"
+                    color="primary"
                     :loading="isEmbeddingTesting"
                     :disabled="!embeddingInputs.trim() || !selectedModel"
                     @click="runEmbeddingTest"

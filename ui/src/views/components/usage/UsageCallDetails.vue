@@ -6,7 +6,7 @@ import {
   formatTokens,
   usageQualityLabel,
   usageStatusLabel,
-  usageStatusState,
+  usageStatusColor,
 } from '@/utils/usage'
 import { VStatusDot } from '@halo-dev/components'
 import { computed } from 'vue'
@@ -93,7 +93,7 @@ const breakdown = computed(() => [
       <div class=":uno: usage-process">
         <div class=":uno: usage-process-summary">
           <VStatusDot
-            :state="usageStatusState(call.status)"
+            :color="usageStatusColor(call.status)"
             :text="usageStatusLabel(call.status)"
           />
           <span>共 {{ call.attemptCount ?? '未知' }} 次执行</span

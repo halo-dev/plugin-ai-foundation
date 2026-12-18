@@ -2,7 +2,7 @@
 import type { Tab } from '@/components/SegmentedTabs.vue'
 import SegmentedTabs from '@/components/SegmentedTabs.vue'
 import { AI_FOUNDATION_ROUTE_NAMES } from '@/routes'
-import { VPageHeader } from '@halo-dev/components'
+import { VPageHeader, VPageShell } from '@halo-dev/components'
 import { computed } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MingcuteAiLine from '~icons/mingcute/ai-line'
@@ -37,6 +37,13 @@ const tabs: Tab[] = [
 const route = useRoute()
 const router = useRouter()
 
+const fullHeightRouteNames = new Set<string>([
+  AI_FOUNDATION_ROUTE_NAMES.PROVIDERS,
+  AI_FOUNDATION_ROUTE_NAMES.TEST,
+])
+
+const fillPage = computed(() => fullHeightRouteNames.has(String(route.name)))
+
 const activeRouteName = computed({
   get: () => {
     const matchedTab = tabs.find((item) => {
@@ -53,19 +60,23 @@ const activeRouteName = computed({
 </script>
 
 <template>
-  <VPageHeader title="AI Foundation">
-    <template #icon>
-      <MingcuteAiLine />
+  <VPageShell :fill="fillPage">
+    <template #header>
+      <VPageHeader title="AI Foundation">
+        <template #icon>
+          <MingcuteAiLine />
+        </template>
+      </VPageHeader>
     </template>
-  </VPageHeader>
 
-  <div class=":uno: p-2 pb-0 flex">
-    <SegmentedTabs
-      v-model="activeRouteName"
-      :tabs="tabs"
-      aria-label="AI Foundation 页面导航"
-    />
-  </div>
+    <div class=":uno: flex flex-col gap-3" :class="{ ':uno: h-full min-h-0': fillPage }">
+      <div class=":uno: flex-none overflow-x-auto">
+        <SegmentedTabs v-model="activeRouteName" :tabs="tabs" aria-label="AI Foundation 页面导航" />
+      </div>
 
-  <RouterView />
+      <div :class="fillPage ? ':uno: min-h-0 flex-1 overflow-y-auto' : ''">
+        <RouterView />
+      </div>
+    </div>
+  </VPageShell>
 </template>

@@ -3,6 +3,7 @@ import type { CallerPluginInfo } from '@/api/generated'
 import { useCallerPluginsFetch } from '@/composables/use-caller-plugins-fetch'
 import {
   IconRefreshLine,
+  VButton,
   VCard,
   VEmpty,
   VEntityContainer,
@@ -40,7 +41,7 @@ function linkItems(caller: CallerPluginInfo) {
 </script>
 
 <template>
-  <div class=":uno: p-2">
+  <div>
     <VCard :body-class="['!p-0']">
       <template #header>
         <div class=":uno: px-4 py-3 flex flex-col gap-3 w-full sm:flex-row sm:items-center">
@@ -49,17 +50,14 @@ function linkItems(caller: CallerPluginInfo) {
             <div class=":uno: text-xs text-gray-500">{{ callerCountText }}</div>
           </div>
           <VSpace spacing="lg" class=":uno: flex-wrap sm:ml-auto">
-            <button
-              type="button"
-              class=":uno: group border border-gray-200 rounded-md bg-white inline-flex size-9 cursor-pointer items-center justify-center hover:bg-gray-50"
-              @click="refetch()"
-              v-tooltip="`刷新`"
-            >
-              <IconRefreshLine
-                :class="{ ':uno: animate-ai-foundation-spin text-gray-900': isFetching }"
-                class=":uno: text-gray-600 size-4 group-hover:text-gray-900"
-              />
-            </button>
+            <VButton variant="ghost" size="sm" label="刷新" @click="refetch()">
+              <template #icon>
+                <IconRefreshLine
+                  class=":uno: size-4"
+                  :class="{ ':uno: animate-ai-foundation-spin': isFetching }"
+                />
+              </template>
+            </VButton>
           </VSpace>
         </div>
       </template>

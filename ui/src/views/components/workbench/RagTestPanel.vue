@@ -196,7 +196,7 @@ function addSource(sources: TestRagSource[]) {
       <div class=":uno: flex gap-2 items-center justify-end">
         <VButton :disabled="isLoading" @click="$emit('clear')">清空结果</VButton>
         <VButton
-          type="primary"
+          color="primary"
           :loading="isLoading"
           :disabled="disabled || !query.trim() || !sources.some((source) => source.content?.trim())"
           @click="$emit('run')"

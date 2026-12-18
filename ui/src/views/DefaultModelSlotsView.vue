@@ -113,7 +113,7 @@ const updateMutation = useMutation({
 </script>
 
 <template>
-  <div class=":uno: p-2">
+  <div>
     <VCard :body-class="['!p-0']">
       <template #header>
         <div class=":uno: px-4 py-3 flex flex-col gap-3 w-full sm:flex-row sm:items-center">
@@ -158,7 +158,8 @@ const updateMutation = useMutation({
       <template #footer>
         <VSpace class=":uno: justify-end">
           <VButton
-            type="secondary"
+            color="neutral"
+            variant="solid"
             :loading="updateMutation.isPending.value"
             @click="updateMutation.mutate()"
           >

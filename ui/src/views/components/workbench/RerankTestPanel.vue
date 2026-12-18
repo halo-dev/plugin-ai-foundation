@@ -70,7 +70,7 @@ defineEmits<{
 
       <div class=":uno: flex justify-end">
         <VButton
-          type="primary"
+          color="primary"
           :loading="isLoading"
           :disabled="disabled || !query.trim() || !documents.trim()"
           @click="$emit('run')"

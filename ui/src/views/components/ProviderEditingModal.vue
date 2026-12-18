@@ -82,7 +82,14 @@ function onSubmit(data: ProviderFormState) {
     />
     <template #footer>
       <VSpace>
-        <VButton type="secondary" :loading="isPending" @click="form?.submit()"> 保存 </VButton>
+        <VButton
+          color="neutral"
+          variant="solid"
+          :loading="isPending"
+          @click="form?.submit()"
+        >
+          保存
+        </VButton>
         <VButton @click="modal?.close()">取消</VButton>
       </VSpace>
     </template>

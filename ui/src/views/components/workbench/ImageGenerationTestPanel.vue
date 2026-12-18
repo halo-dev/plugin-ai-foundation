@@ -115,7 +115,7 @@ async function handleFileChange(e: Event, target: 'input' | 'mask') {
           />
           <div class=":uno: mt-3 flex justify-end">
             <VButton
-              type="primary"
+              color="primary"
               :loading="isLoading"
               :disabled="disabled || !prompt.trim()"
               @click="$emit('run')"
@@ -130,7 +130,13 @@ async function handleFileChange(e: Event, target: 'input' | 'mask') {
           <div class=":uno: border border-slate-200 rounded-lg bg-white shadow-sm !p-4">
             <div class=":uno: flex gap-3 items-center justify-between">
               <label class=":uno: text-xs text-slate-600 font-medium">参考图</label>
-              <VButton size="sm" type="secondary" :disabled="disabled || isLoading" @click="openFilePicker('input')">
+              <VButton
+                color="neutral"
+                variant="solid"
+                size="sm"
+                :disabled="disabled || isLoading"
+                @click="openFilePicker('input')"
+              >
                 <template #icon><RiImageAddLine /></template>
                 选择文件
               </VButton>
@@ -170,7 +176,13 @@ async function handleFileChange(e: Event, target: 'input' | 'mask') {
           <div class=":uno: border border-slate-200 rounded-lg bg-white shadow-sm !p-4">
             <div class=":uno: flex gap-3 items-center justify-between">
               <label class=":uno: text-xs text-slate-600 font-medium">Mask</label>
-              <VButton size="sm" type="secondary" :disabled="disabled || isLoading" @click="openFilePicker('mask')">
+              <VButton
+                color="neutral"
+                variant="solid"
+                size="sm"
+                :disabled="disabled || isLoading"
+                @click="openFilePicker('mask')"
+              >
                 <template #icon><RiImageAddLine /></template>
                 选择文件
               </VButton>

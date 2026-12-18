@@ -42,14 +42,16 @@ const testModeTabs: Tab[] = [
       <div
         class=":uno: flex flex-col gap-2 min-w-0 w-full sm:flex-row sm:flex-wrap sm:items-center"
       >
-        <SegmentedTabs
-          :model-value="mode"
-          :tabs="testModeTabs"
-          :disabled="disabled"
-          compact
-          aria-label="模型测试模式"
-          @update:model-value="$emit('update:mode', $event as WorkbenchTestMode)"
-        />
+        <div class=":uno: overflow-x-auto">
+          <SegmentedTabs
+            :model-value="mode"
+            :tabs="testModeTabs"
+            :disabled="disabled"
+            compact
+            aria-label="模型测试模式"
+            @update:model-value="$emit('update:mode', $event as WorkbenchTestMode)"
+          />
+        </div>
 
         <AiModelSelector
           :model-value="selectedModelName"
@@ -67,7 +69,7 @@ const testModeTabs: Tab[] = [
         <div class=":uno: flex flex-none gap-1 items-center">
           <button
             type="button"
-            class=":uno: group text-slate-500 border border-slate-200 rounded-lg bg-white inline-flex size-9 shadow-sm transition-colors items-center justify-center hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50"
+            class=":uno: group text-slate-500 border border-slate-200 rounded-base bg-white inline-flex size-control-md shadow-sm transition-colors items-center justify-center hover:text-slate-900 hover:border-slate-300 hover:bg-slate-50"
             v-tooltip="`刷新模型`"
             @click="$emit('refresh')"
           >
@@ -79,7 +81,7 @@ const testModeTabs: Tab[] = [
           <button
             v-if="mode === 'chat'"
             type="button"
-            class=":uno: group text-slate-500 border border-slate-200 rounded-lg bg-white inline-flex size-9 shadow-sm transition-colors items-center justify-center hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50"
+            class=":uno: group text-slate-500 border border-slate-200 rounded-base bg-white inline-flex size-control-md shadow-sm transition-colors items-center justify-center hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50"
             v-tooltip="`清空会话`"
             @click="$emit('clear')"
           >

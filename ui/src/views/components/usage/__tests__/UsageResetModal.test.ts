@@ -35,7 +35,7 @@ vi.mock('@halo-dev/components', () => ({
     props: {
       loading: Boolean,
       disabled: Boolean,
-      type: String as PropType<string>,
+      color: String as PropType<string>,
     },
     emits: ['click'],
     setup(props, { emit, slots }) {
@@ -44,7 +44,7 @@ vi.mock('@halo-dev/components', () => ({
           'button',
           {
             disabled: props.disabled,
-            'data-type': props.type,
+            'data-color': props.color,
             onClick: () => emit('click'),
           },
           slots.default?.(),
@@ -81,7 +81,7 @@ function mountModal() {
 describe('UsageResetModal', () => {
   it('keeps the confirm button disabled until RESET is typed', async () => {
     const wrapper = mountModal()
-    const confirm = wrapper.find('button[data-type="danger"]')
+    const confirm = wrapper.find('button[data-color="danger"]')
     expect(confirm.attributes('disabled')).toBeDefined()
 
     await wrapper.find('input').setValue('reset')
@@ -93,7 +93,7 @@ describe('UsageResetModal', () => {
 
   it('does not call the API before explicit confirmation', async () => {
     const wrapper = mountModal()
-    await wrapper.find('button[data-type="danger"]').trigger('click')
+    await wrapper.find('button[data-color="danger"]').trigger('click')
     expect(aiConsoleApiClient.usageStatistics.resetAiUsageStatistics).not.toHaveBeenCalled()
   })
 
@@ -104,7 +104,7 @@ describe('UsageResetModal', () => {
 
     const wrapper = mountModal()
     await wrapper.find('input').setValue('RESET')
-    await wrapper.find('button[data-type="danger"]').trigger('click')
+    await wrapper.find('button[data-color="danger"]').trigger('click')
     await flushPromises()
 
     expect(aiConsoleApiClient.usageStatistics.resetAiUsageStatistics).toHaveBeenCalledWith({

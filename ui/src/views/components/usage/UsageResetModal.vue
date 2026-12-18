@@ -70,7 +70,7 @@ function onSubmit() {
     </div>
     <template #footer>
       <VSpace>
-        <VButton type="danger" :loading="isPending" :disabled="!confirmed" @click="onSubmit">
+        <VButton color="danger" :loading="isPending" :disabled="!confirmed" @click="onSubmit">
           确认重置
         </VButton>
         <VButton @click="modal?.close()">取消</VButton>

@@ -116,7 +116,8 @@ function resultSummary(key: number) {
         <VButton v-if="isLoading" size="sm" @click="emit('cancel')">取消运行</VButton>
         <VButton
           v-else
-          type="secondary"
+          color="neutral"
+          variant="solid"
           size="sm"
           :disabled="disabled || !stateText.trim() || !questions.length"
           @click="emit('run')"
@@ -178,7 +179,7 @@ function resultSummary(key: number) {
           <h2 class=":uno: text-sm text-slate-900 font-semibold">问题</h2>
           <VButton
             size="sm"
-            ghost
+            variant="ghost"
             :disabled="isLoading"
             aria-label="添加问题"
             @click="emit('addQuestion')"

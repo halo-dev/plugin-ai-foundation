@@ -362,7 +362,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
     <label
       v-if="props.label"
       :for="triggerId"
-      class=":uno: text-sm text-gray-700 font-medium mb-1.5 block"
+      class=":uno: text-sm text-foreground-secondary font-medium mb-1.5 block"
     >
       {{ props.label }}
     </label>
@@ -379,8 +379,12 @@ function handleSearchKeydown(event: KeyboardEvent) {
         <SelectTrigger
           :id="triggerId"
           :aria-describedby="props.help ? helpId : undefined"
-          class=":uno: group text-[14px] px-3 text-left border border-gray-200 rounded-md bg-white flex h-9 w-full cursor-pointer transition-colors items-center focus:outline-none focus:border-gray-400 hover:border-gray-400 disabled:bg-gray-50 disabled:cursor-not-allowed"
-          :class="props.clearable && selectedValue && !props.disabled ? ':uno: pr-8' : ':uno: pr-3'"
+          class=":uno: group text-control-md text-foreground pl-control-x-md text-left border border-input rounded-base bg-surface flex h-control-md w-full cursor-pointer transition-all items-center focus:outline-hidden data-[state=open]:border-ring focus:border-ring formkit-invalid:border-danger disabled:bg-surface-subtle disabled:opacity-70 disabled:cursor-not-allowed data-[state=open]:ring-2 focus:ring-2 data-[state=open]:ring-ring/30 focus:ring-ring/30 formkit-invalid:ring-danger/30"
+          :class="
+            props.clearable && selectedValue && !props.disabled
+              ? ':uno: pr-8'
+              : ':uno: pr-control-x-md'
+          "
         >
           <SelectValue class=":uno: flex flex-1 min-w-0 items-center">
             <img
@@ -391,12 +395,12 @@ function handleSearchKeydown(event: KeyboardEvent) {
             />
             <RiBrainLine
               v-else-if="selectedValue"
-              class=":uno: text-gray-400 mr-1.5 flex-none size-4"
+              class=":uno: text-foreground-subtle mr-1.5 flex-none size-4"
               aria-hidden="true"
             />
             <span
               class=":uno: flex-1 min-w-0 truncate"
-              :class="selectedValue ? ':uno: text-gray-900' : ':uno: text-gray-500'"
+              :class="selectedValue ? ':uno: text-foreground' : ':uno: text-foreground-muted'"
             >
               {{ selectedValue ? selectedDisplayName : props.placeholder }}
             </span>
@@ -404,7 +408,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
 
           <SelectIcon class=":uno: ml-1 flex-none">
             <MingcuteDownLine
-              class=":uno: text-gray-500 size-4 transition-transform duration-200 group-data-[state=open]:rotate-180"
+              class=":uno: text-foreground-muted size-4 transition-transform duration-200 group-data-[state=open]:rotate-180"
               aria-hidden="true"
             />
           </SelectIcon>
@@ -414,7 +418,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
           v-if="props.clearable && selectedValue && !props.disabled"
           type="button"
           aria-label="清除"
-          class=":uno: text-gray-500 rounded flex size-5 items-center right-2 top-1/2 justify-center absolute z-10 hover:text-gray-700 hover:bg-gray-100 -translate-y-1/2"
+          class=":uno: text-foreground-muted rounded-sm flex size-5 transition-colors items-center right-2 top-1/2 justify-center absolute z-10 hover:text-foreground focus-visible:outline-hidden hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset -translate-y-1/2"
           @pointerdown.stop.prevent
           @click.stop="clearSelection"
         >
@@ -440,7 +444,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
         >
           <div class=":uno: p-1 border-b border-gray-100">
             <div
-              class=":uno: px-2 border border-gray-200 rounded bg-gray-50 flex gap-1.5 h-8 items-center"
+              class=":uno: px-2 border border-gray-200 rounded-base bg-gray-50 flex gap-1.5 h-8 items-center"
             >
               <MingcuteSearchLine class=":uno: text-gray-500 flex-none size-4" aria-hidden="true" />
               <input
@@ -597,7 +601,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
       </SelectPortal>
     </SelectRoot>
 
-    <p v-if="props.help" :id="helpId" class=":uno: text-xs text-gray-500 mt-2">
+    <p v-if="props.help" :id="helpId" class=":uno: text-xs text-foreground-muted mt-2">
       {{ props.help }}
     </p>
   </div>
@@ -609,7 +613,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
   z-index: 9999;
   overflow: hidden;
   border: 1px solid var(--ui-color-border);
-  border-radius: 0.375rem;
+  border-radius: var(--ui-radius);
   background-color: var(--ui-color-surface-elevated);
   box-shadow: var(--ui-shadow-lg);
 }

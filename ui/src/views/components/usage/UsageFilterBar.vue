@@ -121,14 +121,14 @@ function update(patch: Partial<UsageFilterState>) {
           v-tooltip="'刷新'"
           aria-label="刷新"
           size="sm"
-          ghost
-          circle
+          variant="ghost"
+          shape="circle"
           @click="emit('refresh')"
         >
           <IconRefreshLine :class="{ ':uno: animate-ai-foundation-spin': fetching }" />
         </VButton>
         <VDropdown placement="bottom-end" :distance="6">
-          <VButton size="sm" ghost aria-label="自动刷新周期">
+          <VButton size="sm" variant="ghost" aria-label="自动刷新周期">
             {{ autoRefreshLabel }}
             <template #icon><MingcuteArrowDownLine /></template>
           </VButton>
@@ -146,7 +146,7 @@ function update(patch: Partial<UsageFilterState>) {
           </template>
         </VDropdown>
         <VDropdown placement="bottom-end" :distance="6">
-          <VButton aria-label="更多操作" circle ghost size="sm">
+          <VButton aria-label="更多操作" shape="circle" variant="ghost" size="sm">
             <MingcuteMore2Line />
           </VButton>
           <template #popper>
@@ -196,18 +196,13 @@ function update(patch: Partial<UsageFilterState>) {
         :items="[ALL_OPTION, ...USAGE_STATUS_OPTIONS]"
         @update:model-value="update({ status: $event || undefined })"
       />
-      <VButton
-        size="sm"
-        class=":uno: usage-filter-more"
-        :aria-expanded="expanded"
-        @click="expanded = !expanded"
+      <VButton size="sm" :aria-expanded="expanded" @click="expanded = !expanded"
         ><template #icon><MingcuteFilterLine /></template>更多筛选</VButton
       >
       <VButton
         v-if="hasDimensionFilters"
         size="sm"
-        ghost
-        class=":uno: usage-filter-more"
+        variant="ghost"
         aria-label="清除筛选"
         @click="emit('clear')"
         >清除筛选</VButton
@@ -235,14 +230,16 @@ function update(patch: Partial<UsageFilterState>) {
         :items="[ALL_OPTION, ...USAGE_QUALITY_OPTIONS]"
         @update:model-value="update({ usageQuality: $event || undefined })"
       />
-      <div class=":uno: flex gap-1 items-center">
+      <div
+        class=":uno: usage-feature-control"
+        :data-invalid="featureInvalid || undefined"
+      >
         <input
           type="text"
           aria-label="功能标识"
           placeholder="功能标识"
           class=":uno: usage-feature-input"
           :aria-invalid="featureInvalid || undefined"
-          :class="featureInvalid ? ':uno: border-red-300' : ':uno: border-gray-200'"
           :value="state.feature"
           @input="update({ feature: ($event.target as HTMLInputElement).value || undefined })"
         />
@@ -256,27 +253,39 @@ function update(patch: Partial<UsageFilterState>) {
 
 <style scoped>
 @layer halo-plugins.ai-foundation {
-.usage-filter-more {
-  height: 32px;
-}
-.usage-feature-input {
+.usage-feature-control {
+  display: flex;
+  align-items: center;
   width: 180px;
-  height: 32px;
+  height: var(--ui-control-height-sm);
   min-width: 0;
   border: 1px solid var(--ui-color-input);
-  border-radius: 4px;
+  border-radius: var(--ui-radius);
   background: var(--ui-color-surface);
-  padding: 0 10px;
-  font-size: 12px;
   color: var(--ui-color-foreground-secondary);
 }
-.usage-feature-input:focus {
+.usage-feature-control:focus-within {
   border-color: var(--ui-color-border-strong);
-  outline: none;
   box-shadow: 0 0 0 1px var(--ui-color-ring);
 }
-.usage-feature-input[aria-invalid='true'] {
+.usage-feature-control[data-invalid='true'] {
   border-color: var(--ui-color-danger);
+}
+.usage-feature-input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 var(--ui-control-padding-x-md);
+  font-family: inherit;
+  font-size: var(--ui-control-font-size-md);
+  color: inherit;
+  outline: none;
+}
+.usage-feature-input::placeholder {
+  color: var(--ui-color-foreground-subtle);
 }
 }
 </style>

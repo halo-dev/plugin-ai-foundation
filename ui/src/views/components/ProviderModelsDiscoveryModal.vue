@@ -587,7 +587,8 @@ onMounted(() => {
         </div>
         <VSpace>
           <VButton
-            type="secondary"
+            color="neutral"
+            variant="solid"
             @click="handleImport"
             :loading="isImporting"
             :disabled="
