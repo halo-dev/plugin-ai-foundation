@@ -150,6 +150,7 @@ const label = computed(() =>
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-date-trigger {
   display: inline-flex;
   align-items: center;
@@ -282,5 +283,6 @@ const label = computed(() =>
 .usage-cal-trigger:focus-visible {
   outline: 2px solid #9ca3af;
   outline-offset: -2px;
+}
 }
 </style>

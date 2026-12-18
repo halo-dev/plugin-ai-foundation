@@ -271,6 +271,7 @@ function resultSummary(key: number) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .decision-test-panel {
   container: decision-panel / inline-size;
 }
@@ -376,5 +377,6 @@ function resultSummary(key: number) {
   .decision-result {
     padding: 1rem;
   }
+}
 }
 </style>

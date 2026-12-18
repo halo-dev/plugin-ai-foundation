@@ -86,6 +86,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-segmented {
   position: relative;
   display: inline-flex;
@@ -130,5 +131,6 @@ onBeforeUnmount(() => observer?.disconnect())
 .usage-segmented-option:focus-visible {
   outline: 2px solid #9ca3af;
   outline-offset: 1px;
+}
 }
 </style>

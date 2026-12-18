@@ -1,8 +1,18 @@
 import formkitVariants from '@formkit/themes/unocss'
-import { defineConfig, presetWind3, transformerCompileClass } from 'unocss'
+import { defineConfig, presetWind4, transformerCompileClass } from 'unocss'
 
 export default defineConfig({
-  presets: [presetWind3(), formkitVariants()],
+  presets: [
+    presetWind4({
+      dark: { dark: '[data-theme="dark"]' },
+      variablePrefix: 'af-',
+      preflights: { reset: false },
+    }),
+    formkitVariants(),
+  ],
+  outputToCssLayers: {
+    cssLayerName: (layer) => `halo-plugins.ai-foundation.${layer}`,
+  },
   transformers: [transformerCompileClass()],
   shortcuts: {
     'select-default':

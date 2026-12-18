@@ -352,6 +352,7 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-axis-label {
   font-size: 11px;
   fill: #9ca3af;
@@ -422,5 +423,6 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
   .usage-time-intermediate {
     display: none;
   }
+}
 }
 </style>

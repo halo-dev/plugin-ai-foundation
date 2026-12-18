@@ -604,6 +604,7 @@ function handleSearchKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 :global(.ai-model-selector__content) {
   z-index: 9999;
   overflow: hidden;
@@ -621,5 +622,6 @@ function handleSearchKeydown(event: KeyboardEvent) {
 
 .ai-model-selector__rail::-webkit-scrollbar {
   display: none;
+}
 }
 </style>

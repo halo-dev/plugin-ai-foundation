@@ -115,6 +115,7 @@ const PERCENT_FORMAT = { style: 'percent', maximumFractionDigits: 1 } as const
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-kpi {
   min-width: 0;
   padding: 11px 15px 10px;
@@ -183,5 +184,6 @@ const PERCENT_FORMAT = { style: 'percent', maximumFractionDigits: 1 } as const
   height: 100%;
   border-radius: 3px;
   background: #4ccba0;
+}
 }
 </style>
