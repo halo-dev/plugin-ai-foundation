@@ -3,7 +3,52 @@ import formkitVariants from '@formkit/themes/unocss'
 import { defineConfig, presetWind4, transformerCompileClass } from 'unocss'
 
 const haloDesignTokens = presetHaloDesignTokens({ preset: 'wind4' })
-const { gray, red, green, orange, sky, teal, blue } = haloDesignTokens.theme.colors
+
+const tokenColor = (name) => `var(--ui-color-${name})`
+const mixToken = (name, percent, base) =>
+  `color-mix(in oklab, ${tokenColor(name)} ${percent}%, ${base})`
+const foreground = tokenColor('foreground')
+
+const legacyGray = {
+  50: tokenColor('surface-subtle'),
+  100: tokenColor('surface-muted'),
+  200: tokenColor('border'),
+  300: tokenColor('border-strong'),
+  400: tokenColor('foreground-subtle'),
+  500: tokenColor('foreground-muted'),
+  600: mixToken('foreground-muted', 50, tokenColor('foreground-secondary')),
+  700: tokenColor('foreground-secondary'),
+  800: `color-mix(in oklab, ${foreground} 88%, ${tokenColor('foreground-secondary')})`,
+  900: foreground,
+  950: foreground,
+}
+
+const legacyState = (name) => ({
+  50: mixToken(name, 12, 'transparent'),
+  100: mixToken(name, 12, 'transparent'),
+  200: mixToken(name, 30, 'transparent'),
+  300: mixToken(name, 45, 'transparent'),
+  400: mixToken(name, 65, 'transparent'),
+  500: tokenColor(name),
+  600: mixToken(name, 88, foreground),
+  700: mixToken(name, 60, foreground),
+  800: mixToken(name, 50, foreground),
+  900: mixToken(name, 42, foreground),
+  950: mixToken(name, 36, foreground),
+})
+
+const legacyLink = {
+  50: mixToken('primary', 12, 'transparent'),
+  100: mixToken('primary', 12, 'transparent'),
+  200: mixToken('primary', 30, 'transparent'),
+  300: mixToken('primary', 45, 'transparent'),
+  400: mixToken('primary', 65, 'transparent'),
+  500: tokenColor('primary'),
+  600: mixToken('primary', 52, foreground),
+  700: mixToken('primary', 40, foreground),
+  800: mixToken('primary', 36, foreground),
+  900: mixToken('primary', 32, foreground),
+}
 
 export default defineConfig({
   presets: [
@@ -22,26 +67,20 @@ export default defineConfig({
       },
     },
     colors: {
-      white: 'var(--ui-color-surface)',
-      slate: gray,
-      rose: red,
-      emerald: green,
-      amber: orange,
-      cyan: sky,
-      // The Halo compatibility palette only covers the steps used by the host.
-      // Extend the missing teal and blue steps so plugin classes never fall back
-      // to UnoCSS's built-in palette and break in the dark appearance.
-      teal: {
-        ...teal,
-        100: 'color-mix(in oklab, var(--ui-color-primary) 12%, transparent)',
-        200: 'color-mix(in oklab, var(--ui-color-primary) 30%, transparent)',
-        300: 'color-mix(in oklab, var(--ui-color-primary) 45%, transparent)',
-        400: 'color-mix(in oklab, var(--ui-color-primary) 65%, transparent)',
-      },
-      blue: {
-        ...blue,
-        950: 'var(--ui-color-foreground)',
-      },
+      white: tokenColor('surface'),
+      gray: legacyGray,
+      slate: legacyGray,
+      red: legacyState('danger'),
+      rose: legacyState('danger'),
+      green: legacyState('success'),
+      emerald: legacyState('success'),
+      orange: legacyState('warning'),
+      amber: legacyState('warning'),
+      yellow: legacyState('warning'),
+      sky: legacyState('info'),
+      cyan: legacyState('info'),
+      teal: legacyLink,
+      blue: { ...legacyLink, 950: foreground },
     },
   },
   outputToCssLayers: {
