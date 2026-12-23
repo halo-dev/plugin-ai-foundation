@@ -218,22 +218,27 @@ public class OpenRouterProvider extends AbstractAiProviderType {
     @Override
     public Mono<List<DiscoveredModel>> discoverModels(AiProvider provider, String apiKey) {
         return Mono.zip(
-                        discoverLanguageModels(provider, apiKey),
-                        discoverTypedModels(
-                                provider,
-                                apiKey,
+                        attemptDiscovery("/models", discoverLanguageModels(provider, apiKey)),
+                        attemptDiscovery(
                                 "/embeddings/models",
-                                ModelType.EMBEDDING,
-                                AdapterType.OPENROUTER_EMBEDDING),
-                        discoverRerankModels(provider, apiKey),
-                        discoverImageModels(provider, apiKey))
-                .map(tuple -> {
+                                discoverTypedModels(
+                                        provider,
+                                        apiKey,
+                                        "/embeddings/models",
+                                        ModelType.EMBEDDING,
+                                        AdapterType.OPENROUTER_EMBEDDING)),
+                        attemptDiscovery("/models?output_modalities=rerank", discoverRerankModels(provider, apiKey)),
+                        attemptDiscovery("/images/models", discoverImageModels(provider, apiKey)))
+                .flatMap(tuple -> {
+                    var attempts = List.of(tuple.getT1(), tuple.getT2(), tuple.getT3(), tuple.getT4());
+                    if (attempts.stream().allMatch(DiscoveryAttempt::failed)) {
+                        return Mono.error(tuple.getT1().error());
+                    }
                     var models = new LinkedHashMap<String, DiscoveredModel>();
-                    tuple.getT1().forEach(model -> models.put(key(model), model));
-                    tuple.getT2().forEach(model -> models.put(key(model), model));
-                    tuple.getT3().forEach(model -> models.put(key(model), model));
-                    tuple.getT4().forEach(model -> models.put(key(model), model));
-                    return List.copyOf(models.values());
+                    for (var attempt : attempts) {
+                        attempt.models().forEach(model -> models.put(key(model), model));
+                    }
+                    return Mono.just(List.copyOf(models.values()));
                 });
     }
 
@@ -296,11 +301,20 @@ public class OpenRouterProvider extends AbstractAiProviderType {
                 .map(root -> {
                     var data = listValue(root, "data");
                     return data != null ? data : List.of();
-                })
-                .onErrorResume(error -> {
-                    log.warn("OpenRouter model discovery endpoint {} failed: {}", path, error.getMessage());
-                    return Mono.just(List.of());
                 });
+    }
+
+    private Mono<DiscoveryAttempt> attemptDiscovery(String path, Mono<List<DiscoveredModel>> source) {
+        return source.map(models -> new DiscoveryAttempt(models, null)).onErrorResume(error -> {
+            log.warn("OpenRouter model discovery endpoint {} failed: {}", path, error.getMessage());
+            return Mono.just(new DiscoveryAttempt(List.of(), error));
+        });
+    }
+
+    private record DiscoveryAttempt(List<DiscoveredModel> models, Throwable error) {
+        boolean failed() {
+            return error != null;
+        }
     }
 
     private DiscoveredModel languageModel(Map<?, ?> node) {

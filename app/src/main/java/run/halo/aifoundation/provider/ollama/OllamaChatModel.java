@@ -481,6 +481,10 @@ public final class OllamaChatModel implements ChatModel, ProviderStreamingChatMo
         return value != null && !value.isBlank();
     }
 
+    private static boolean hasNonEmpty(String value) {
+        return value != null && !value.isEmpty();
+    }
+
     private final class StreamState {
         private final String diagnosticId;
 
@@ -515,10 +519,10 @@ public final class OllamaChatModel implements ChatModel, ProviderStreamingChatMo
 
         private boolean hasResponseContent(
                 String content, String reasoning, List<AssistantMessage.ToolCall> calls, boolean done) {
-            if (hasContent(content)) {
+            if (hasNonEmpty(content)) {
                 return true;
             }
-            if (hasContent(reasoning)) {
+            if (hasNonEmpty(reasoning)) {
                 return true;
             }
             if (!calls.isEmpty()) {
