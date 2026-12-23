@@ -3,6 +3,7 @@ import { aiConsoleApiClient } from '@/api'
 import type { AiProvider } from '@/api/generated'
 import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
 import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
+import { QK_MODEL_PARAMETERS } from '@/composables/use-model-parameters'
 import { QK_PROVIDER, QK_PROVIDERS } from '@/composables/use-providers-fetch'
 import type { ProviderFormState } from '@/types/form'
 import { Toast, VButton, VModal, VSpace } from '@halo-dev/components'
@@ -42,12 +43,14 @@ const { mutate, isPending } = useMutation({
     queryClient.invalidateQueries({ queryKey: [QK_PROVIDERS] })
     queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
     queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
-    queryClient.invalidateQueries({ queryKey: ['plugin:ai-foundation:model-parameters'] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_PARAMETERS] })
 
     try {
       await aiConsoleApiClient.provider.testProviderConnectivity({
         name: props.provider.metadata.name,
       })
+    } catch {
+      // Connectivity failure is reflected by provider status after cache invalidation.
     } finally {
       queryClient.invalidateQueries({ queryKey: [QK_PROVIDER, props.provider.metadata.name] })
       queryClient.invalidateQueries({ queryKey: [QK_PROVIDERS] })

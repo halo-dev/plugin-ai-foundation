@@ -4,6 +4,7 @@ import type { AiModel } from '@/api/generated'
 import { AiModelSpecDiscoveryConfidenceEnum, AiModelSpecDiscoverySourceEnum } from '@/api/generated'
 import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
 import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
+import { QK_MODEL_PARAMETERS, QK_MODEL_PARAMETER_SOURCE } from '@/composables/use-model-parameters'
 import { QK_MODELS } from '@/composables/use-models-fetch'
 import { useProviderTypesFetch } from '@/composables/use-provider-types-fetch'
 import { useProvidersFetch } from '@/composables/use-providers-fetch'
@@ -128,9 +129,9 @@ const { mutate, isPending } = useMutation({
     queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
     queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
     queryClient.invalidateQueries({
-      queryKey: ['plugin:ai-foundation:model-parameter-source', props.model.metadata.name],
+      queryKey: [QK_MODEL_PARAMETER_SOURCE, props.model.metadata.name],
     })
-    queryClient.invalidateQueries({ queryKey: ['plugin:ai-foundation:model-parameters'] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_PARAMETERS] })
   },
 })
 
