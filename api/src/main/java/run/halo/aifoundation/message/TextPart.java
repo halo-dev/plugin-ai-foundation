@@ -9,7 +9,7 @@ import run.halo.aifoundation.part.PartType;
  * type:
  *
  * <pre>{@code
- * ModelMessage message = ModelMessage.user(List.of(new TextPart("Hello")));
+ * ModelMessage message = new ModelMessage(ModelMessageRole.USER, List.of(new TextPart("Hello")));
  * }</pre>
  */
 public class TextPart extends ModelMessagePart {

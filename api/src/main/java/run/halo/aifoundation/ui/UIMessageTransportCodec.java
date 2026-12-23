@@ -1,5 +1,7 @@
 package run.halo.aifoundation.ui;
 
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -7,6 +9,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import run.halo.aifoundation.chat.FinishReason;
+import run.halo.aifoundation.chat.GenerationRequestMetadata;
+import run.halo.aifoundation.chat.GenerationResponseMetadata;
+import run.halo.aifoundation.chat.GenerationWarning;
+import run.halo.aifoundation.chat.LanguageModelUsage;
+import run.halo.aifoundation.message.ModelMessage;
 
 /**
  * Framework-neutral transport codec for UI message maps.
@@ -39,7 +46,7 @@ public final class UIMessageTransportCodec {
                     stringValue(map.get("id")),
                     stringValue(map.get("name")),
                     map.get("data"),
-                    booleanValueOrDefault(map.get("transient"), false));
+                    transientValue(map));
         }
         return switch (type) {
             case UIMessageChunkType.START ->
@@ -57,10 +64,7 @@ public final class UIMessageTransportCodec {
                         objectMap(map.get("providerMetadata")));
             case UIMessageChunkType.REASONING_END -> UIMessageChunks.reasoningEnd(stringValue(map.get("id")));
             case UIMessageChunkType.DATA ->
-                UIMessageChunks.data(
-                        stringValue(map.get("name")),
-                        map.get("data"),
-                        booleanValueOrDefault(map.get("transientData"), false));
+                UIMessageChunks.data(stringValue(map.get("name")), map.get("data"), transientValue(map));
             case UIMessageChunkType.MESSAGE_METADATA -> UIMessageChunks.messageMetadata(map.get("messageMetadata"));
             case UIMessageChunkType.SOURCE_URL ->
                 UIMessageChunks.sourceUrl(
@@ -119,16 +123,16 @@ public final class UIMessageTransportCodec {
                         integerValue(map.get("stepIndex")),
                         finishReasonValue(map.get("finishReason")),
                         stringValue(map.get("rawFinishReason")),
-                        null,
-                        List.of(),
-                        null,
-                        null,
+                        usageValue(map.get("usage")),
+                        warningsValue(map.get("warnings")),
+                        requestMetadataValue(map.get("request")),
+                        responseMetadataValue(map.get("response")),
                         objectMap(map.get("providerMetadata")));
             case UIMessageChunkType.FINISH ->
                 UIMessageChunks.finish(
                         finishReasonValue(map.get("finishReason")),
                         stringValue(map.get("rawFinishReason")),
-                        null,
+                        usageValue(map.get("usage")),
                         map.get("messageMetadata"));
             case UIMessageChunkType.ERROR ->
                 new ErrorChunk(
@@ -262,6 +266,9 @@ public final class UIMessageTransportCodec {
                 put(map, "providerMetadata", nonEmpty(tool.providerMetadata()));
             }
             case ToolChunk tool -> {
+                if (tool.state() == null) {
+                    throw invalid("transport.tool.state.required", "Tool chunk state must not be null");
+                }
                 put(map, "toolCallId", tool.toolCallId());
                 put(map, "toolName", tool.toolName());
                 put(map, "state", tool.state().value());
@@ -314,7 +321,12 @@ public final class UIMessageTransportCodec {
             throw invalid("transport.part.type.required", "UI message part transport value must include type");
         }
         if (type.startsWith("data-")) {
-            return UIMessageParts.data(stringValue(map.get("id")), stringValue(map.get("name")), map.get("data"));
+            return new DataPart(
+                    type,
+                    stringValue(map.get("id")),
+                    stringValue(map.get("name")),
+                    map.get("data"),
+                    transientValue(map));
         }
         if (type.startsWith("tool-")) {
             var toolName = stringValue(map.get("toolName"));
@@ -339,7 +351,11 @@ public final class UIMessageTransportCodec {
                         stringValue(map.get("id")),
                         stringValue(map.get("text")),
                         objectMap(map.get("providerMetadata")));
-            case UIMessageChunkType.DATA -> UIMessageParts.data(stringValue(map.get("name")), map.get("data"));
+            case UIMessageChunkType.DATA -> {
+                var name = stringValue(map.get("name"));
+                yield new DataPart(
+                        UIMessageDynamicNames.dataType(name), name, name, map.get("data"), transientValue(map));
+            }
             case UIMessageChunkType.SOURCE_URL ->
                 UIMessageParts.sourceUrl(
                         stringValue(map.get("sourceId")), stringValue(map.get("url")),
@@ -393,6 +409,9 @@ public final class UIMessageTransportCodec {
                 put(map, "transient", data.transientData() ? true : null);
             }
             case ToolPart tool -> {
+                if (tool.state() == null) {
+                    throw invalid("transport.tool.state.required", "Tool part state must not be null");
+                }
                 put(map, "toolCallId", tool.toolCallId());
                 put(map, "toolName", tool.toolName());
                 put(map, "state", tool.state().value());
@@ -546,6 +565,10 @@ public final class UIMessageTransportCodec {
                 request.messages().stream()
                         .map(UIMessageTransportCodec::messageToMap)
                         .toList());
+        if (request.trigger() == null) {
+            throw invalid(
+                    "transport.chat-request.trigger.required", "UI message chat request trigger must not be null");
+        }
         put(map, "trigger", request.trigger().value());
         put(map, "messageId", request.messageId());
         return Map.copyOf(map);
@@ -629,6 +652,139 @@ public final class UIMessageTransportCodec {
             return false;
         }
         throw invalid("transport.boolean.invalid", "Expected a boolean transport value");
+    }
+
+    private static boolean transientValue(Map<String, Object> map) {
+        if (map.containsKey("transient")) {
+            return booleanValueOrDefault(map.get("transient"), false);
+        }
+        return booleanValueOrDefault(map.get("transientData"), false);
+    }
+
+    private static LanguageModelUsage usageValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LanguageModelUsage usage) {
+            return usage;
+        }
+        var map = objectMap(value);
+        return LanguageModelUsage.builder()
+                .inputTokens(integerValue(map.get("inputTokens")))
+                .outputTokens(integerValue(map.get("outputTokens")))
+                .reasoningTokens(integerValue(map.get("reasoningTokens")))
+                .totalTokens(integerValue(map.get("totalTokens")))
+                .raw(map.get("raw"))
+                .build();
+    }
+
+    private static List<GenerationWarning> warningsValue(Object value) {
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> items)) {
+            throw invalid("transport.warnings.invalid", "Expected warnings to be a list");
+        }
+        var warnings = new ArrayList<GenerationWarning>();
+        for (var item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (item instanceof GenerationWarning warning) {
+                warnings.add(warning);
+            } else {
+                var map = objectMap(item);
+                warnings.add(GenerationWarning.builder()
+                        .code(stringValue(map.get("code")))
+                        .message(stringValue(map.get("message")))
+                        .providerMetadata(
+                                map.containsKey("providerMetadata") ? objectMap(map.get("providerMetadata")) : null)
+                        .build());
+            }
+        }
+        return List.copyOf(warnings);
+    }
+
+    private static GenerationRequestMetadata requestMetadataValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof GenerationRequestMetadata request) {
+            return request;
+        }
+        var map = objectMap(value);
+        return GenerationRequestMetadata.builder()
+                .id(stringValue(map.get("id")))
+                .model(stringValue(map.get("model")))
+                .metadata(map.containsKey("metadata") ? objectMap(map.get("metadata")) : null)
+                .build();
+    }
+
+    private static GenerationResponseMetadata responseMetadataValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof GenerationResponseMetadata response) {
+            return response;
+        }
+        var map = objectMap(value);
+        return GenerationResponseMetadata.builder()
+                .id(stringValue(map.get("id")))
+                .model(stringValue(map.get("model")))
+                .timestamp(instantValue(map.get("timestamp")))
+                .messages(modelMessagesValue(map.get("messages")))
+                .headers(headersValue(map.get("headers")))
+                .body(map.get("body"))
+                .metadata(map.containsKey("metadata") ? objectMap(map.get("metadata")) : null)
+                .build();
+    }
+
+    private static Instant instantValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Instant instant) {
+            return instant;
+        }
+        try {
+            return Instant.parse(String.valueOf(value));
+        } catch (DateTimeParseException e) {
+            throw invalid("transport.timestamp.invalid", "Expected an ISO-8601 timestamp transport value");
+        }
+    }
+
+    private static List<ModelMessage> modelMessagesValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof List<?> items)) {
+            throw invalid("transport.response.messages.invalid", "Expected response messages to be a list");
+        }
+        var messages = new ArrayList<ModelMessage>();
+        for (var item : items) {
+            if (item instanceof ModelMessage message) {
+                messages.add(message);
+            }
+        }
+        return List.copyOf(messages);
+    }
+
+    private static Map<String, List<String>> headersValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        var map = objectMap(value);
+        var headers = new LinkedHashMap<String, List<String>>();
+        map.forEach((key, rawValues) -> {
+            if (rawValues instanceof List<?> list) {
+                headers.put(
+                        key,
+                        list.stream().map(UIMessageTransportCodec::stringValue).toList());
+            } else if (rawValues != null) {
+                headers.put(key, List.of(String.valueOf(rawValues)));
+            }
+        });
+        return Map.copyOf(headers);
     }
 
     private static boolean booleanValueOrDefault(Object value, boolean defaultValue) {

@@ -87,7 +87,7 @@ public final class UIMessageStreams {
             reader.responseMessage()
                     .zipWith(reader.finish())
                     .map(tuple -> toFinish(options.originalMessages(), tuple.getT1(), tuple.getT2()))
-                    .subscribe(options.finishHandler());
+                    .subscribe(options.finishHandler(), error -> {});
             return chunks;
         }));
     }

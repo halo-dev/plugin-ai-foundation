@@ -198,9 +198,12 @@ public final class UIMessageChunkReducer {
             parts.add(UIMessageParts.reasoning(id, delta != null ? delta : "", providerMetadata));
         } else {
             var current = (ReasoningPart) parts.get(index);
+            var resolvedMetadata = providerMetadata != null && !providerMetadata.isEmpty()
+                    ? providerMetadata
+                    : current.providerMetadata();
             parts.set(
                     index,
-                    UIMessageParts.reasoning(id, current.text() + (delta != null ? delta : ""), providerMetadata));
+                    UIMessageParts.reasoning(id, current.text() + (delta != null ? delta : ""), resolvedMetadata));
         }
         return true;
     }
@@ -315,10 +318,10 @@ public final class UIMessageChunkReducer {
             if (resolvedInput == null) {
                 resolvedInput = existing.input();
             }
-            if (resolvedOutput == null) {
+            if (resolvedOutput == null && state != ToolPartState.OUTPUT_ERROR) {
                 resolvedOutput = existing.output();
             }
-            if (resolvedErrorText == null) {
+            if (resolvedErrorText == null && state != ToolPartState.OUTPUT_AVAILABLE) {
                 resolvedErrorText = existing.errorText();
             }
             if (resolvedApproval == null) {
