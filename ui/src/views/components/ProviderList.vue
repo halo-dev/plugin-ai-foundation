@@ -16,10 +16,14 @@ const providerCount = computed(() => providers.value?.length || 0)
 watch(
   () => providers.value,
   (value) => {
-    if (
-      value?.length &&
-      (!selectedProvider.value || !value.find((p) => p.metadata.name === selectedProvider.value))
-    ) {
+    if (!value) {
+      return
+    }
+    if (!value.length) {
+      selectedProvider.value = undefined
+      return
+    }
+    if (!selectedProvider.value || !value.find((p) => p.metadata.name === selectedProvider.value)) {
       selectedProvider.value = value[0].metadata.name
     }
   },

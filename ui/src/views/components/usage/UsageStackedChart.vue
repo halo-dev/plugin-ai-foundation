@@ -297,7 +297,15 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
         <rect
           v-if="bar.warning"
           :x="bar.x"
-          :y="PLOT_TOP + plotHeight - Math.max(0, ...bar.segments.map((s) => s.height)) - 3"
+          :y="
+            Math.max(
+              PLOT_TOP,
+              PLOT_TOP +
+                plotHeight -
+                (bar.unknown ? 6 : bar.segments.reduce((sum, s) => sum + s.height, 0)) -
+                3,
+            )
+          "
           :width="bar.barWidth"
           height="3"
           rx="1"

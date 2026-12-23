@@ -1,4 +1,4 @@
-import { AIUIError } from './errors'
+import { AIUIError, AIUIProtocolError } from './errors'
 import type { UIMessageChunk } from './types'
 
 export const HALO_UI_MESSAGE_STREAM_HEADER = 'X-Halo-AI-UI-Message-Stream'
@@ -18,10 +18,12 @@ export function assertHaloUIMessageStreamResponse(response: Response): void {
 export async function* readTextStream(stream: ReadableStream<Uint8Array>): AsyncIterable<string> {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
+  let finished = false
   try {
     while (true) {
       const { value, done } = await reader.read()
       if (done) {
+        finished = true
         break
       }
       if (value) {
@@ -36,6 +38,9 @@ export async function* readTextStream(stream: ReadableStream<Uint8Array>): Async
       yield tail
     }
   } finally {
+    if (!finished) {
+      await reader.cancel().catch(() => undefined)
+    }
     reader.releaseLock()
   }
 }
@@ -51,7 +56,10 @@ export async function* readUIMessageSSEStream(
     buffer = frames.pop() ?? ''
     for (const frame of frames) {
       const chunk = parseSSEFrame(frame)
-      if (chunk === DONE_MARKER || chunk == null) {
+      if (chunk === DONE_MARKER) {
+        return
+      }
+      if (chunk == null) {
         continue
       }
       yield chunk
@@ -78,14 +86,17 @@ function parseSSEFrame(frame: string): UIMessageChunk | typeof DONE_MARKER | und
   }
 
   const payload = dataLines.join('\n').trim()
-  if (!payload || payload === DONE_MARKER) {
+  if (!payload) {
+    return undefined
+  }
+  if (payload === DONE_MARKER) {
     return DONE_MARKER
   }
 
   try {
     return JSON.parse(payload) as UIMessageChunk
   } catch (error) {
-    throw new AIUIError('Failed to parse Halo UI message stream chunk.', { cause: error })
+    throw new AIUIProtocolError('Failed to parse Halo UI message stream chunk.', { cause: error })
   }
 }
 

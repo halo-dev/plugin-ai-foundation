@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { aiConsoleApiClient } from '@/api'
 import type { AiProvider } from '@/api/generated'
+import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
+import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
 import { QK_PROVIDER, QK_PROVIDERS } from '@/composables/use-providers-fetch'
 import type { ProviderFormState } from '@/types/form'
 import { Toast, VButton, VModal, VSpace } from '@halo-dev/components'
@@ -38,12 +40,18 @@ const { mutate, isPending } = useMutation({
     Toast.success('供应商编辑成功')
     modal.value?.close()
     queryClient.invalidateQueries({ queryKey: [QK_PROVIDERS] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
+    queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
+    queryClient.invalidateQueries({ queryKey: ['plugin:ai-foundation:model-parameters'] })
 
-    await aiConsoleApiClient.provider.testProviderConnectivity({
-      name: props.provider.metadata.name,
-    })
-    queryClient.invalidateQueries({ queryKey: [QK_PROVIDER, props.provider.metadata.name] })
-    queryClient.invalidateQueries({ queryKey: [QK_PROVIDERS] })
+    try {
+      await aiConsoleApiClient.provider.testProviderConnectivity({
+        name: props.provider.metadata.name,
+      })
+    } finally {
+      queryClient.invalidateQueries({ queryKey: [QK_PROVIDER, props.provider.metadata.name] })
+      queryClient.invalidateQueries({ queryKey: [QK_PROVIDERS] })
+    }
   },
 })
 

@@ -360,7 +360,10 @@ export function isEnabledTestableModel(model: AiModel) {
   return (
     model.spec.enabled !== false &&
     (model.spec.modelType === AiModelSpecModelTypeEnum.Language ||
-      model.spec.modelType === AiModelSpecModelTypeEnum.Embedding)
+      model.spec.modelType === AiModelSpecModelTypeEnum.Embedding ||
+      model.spec.modelType === AiModelSpecModelTypeEnum.Rerank ||
+      model.spec.modelType === AiModelSpecModelTypeEnum.ImageGeneration ||
+      model.spec.modelType === AiModelSpecModelTypeEnum.Decision)
   )
 }
 

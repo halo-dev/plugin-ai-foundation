@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { aiCoreApiClient } from '@/api'
 import type { AiModel } from '@/api/generated'
+import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
+import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
 import { QK_MODELS } from '@/composables/use-models-fetch'
 import { Toast, VSwitch } from '@halo-dev/components'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
@@ -30,6 +32,8 @@ const mutation = useMutation({
   onSuccess: (_data, nextEnabled) => {
     Toast.success(nextEnabled ? '模型已启用' : '模型已禁用')
     queryClient.invalidateQueries({ queryKey: [QK_MODELS] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
+    queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
   },
   onError: (error) => {
     Toast.error('模型状态更新失败: ' + (error as Error).message)
