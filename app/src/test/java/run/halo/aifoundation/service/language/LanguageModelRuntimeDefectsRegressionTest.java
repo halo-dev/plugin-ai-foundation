@@ -327,6 +327,90 @@ class LanguageModelRuntimeDefectsRegressionTest {
                 .isEqualTo(FinishReason.LENGTH);
     }
 
+    @Test
+    void simpleStreamDeduplicatesRepeatedFinishReasonChunks() {
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.stream(any(Prompt.class)))
+                .thenReturn(Flux.just(chatResponse("Hi", "stop", 3, 2), chatResponse("", "stop", 3, 2)));
+        var model = new LanguageModelImpl(chatModel, "openai");
+        var stepFinishCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var finishCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        var stream = model.streamText(GenerateTextRequest.builder()
+                .prompt("Hi")
+                .lifecycle(new GenerationLifecycle() {
+                    @Override
+                    public Mono<Void> onStepFinish(GenerationStepFinishEvent event) {
+                        stepFinishCalls.incrementAndGet();
+                        return Mono.empty();
+                    }
+
+                    @Override
+                    public Mono<Void> onFinish(GenerationFinishEvent event) {
+                        finishCalls.incrementAndGet();
+                        return Mono.empty();
+                    }
+                })
+                .build());
+
+        var parts = stream.fullStream().collectList().block();
+        assertThat(parts).isNotNull();
+        assertThat(parts.stream()
+                        .filter(p -> run.halo.aifoundation.part.PartType.FINISH_STEP.equals(p.getType()))
+                        .count())
+                .isEqualTo(1);
+        assertThat(parts.stream()
+                        .filter(p -> run.halo.aifoundation.part.PartType.FINISH.equals(p.getType()))
+                        .count())
+                .isEqualTo(1);
+        assertThat(stepFinishCalls).hasValue(1);
+        assertThat(finishCalls).hasValue(1);
+    }
+
+    @Test
+    void streamingPreservesWhitespaceOnlyReasoningDeltas() {
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.stream(any(Prompt.class)))
+                .thenReturn(Flux.just(
+                        reasoningChunk("Step", null),
+                        reasoningChunk(" ", null),
+                        reasoningChunk("1", null),
+                        chatResponse("Answer", "stop", 2, 3)));
+        var model = new LanguageModelImpl(chatModel, "ollama");
+
+        var stream =
+                model.streamText(GenerateTextRequest.builder().prompt("Think").build());
+        var reasoningDeltas = stream.fullStream()
+                .filter(p -> run.halo.aifoundation.part.PartType.REASONING_DELTA.equals(p.getType()))
+                .map(run.halo.aifoundation.part.TextStreamPart::getDelta)
+                .collectList()
+                .block();
+        assertThat(reasoningDeltas).containsExactly("Step", " ", "1");
+
+        StepVerifier.create(stream.result())
+                .assertNext(result -> {
+                    assertThat(result.getReasoningText()).isEqualTo("Step 1");
+                    assertThat(result.getSteps())
+                            .singleElement()
+                            .satisfies(
+                                    step -> assertThat(step.getReasoningText()).isEqualTo("Step 1"));
+                    assertThat(result.getText()).isEqualTo("Answer");
+                })
+                .verifyComplete();
+    }
+
+    private ChatResponse reasoningChunk(String reasoning, String finishReason) {
+        var assistant = AssistantMessage.builder()
+                .content("")
+                .properties(Map.of("reasoningContent", reasoning))
+                .build();
+        var generation = new Generation(
+                assistant,
+                ChatGenerationMetadata.builder().finishReason(finishReason).build());
+        return new ChatResponse(
+                List.of(generation), ChatResponseMetadata.builder().build());
+    }
+
     private ChatResponse chatResponse(
             String text, String finishReason, Integer promptTokens, Integer completionTokens) {
         var generation = new Generation(

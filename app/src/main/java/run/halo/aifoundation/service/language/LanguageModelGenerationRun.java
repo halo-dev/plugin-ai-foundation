@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import reactor.core.publisher.Mono;
@@ -36,9 +37,9 @@ final class LanguageModelGenerationRun implements LanguageModelToolExecutor.Tool
     private final StopCondition initialStopWhen;
     private final List<GenerationWarning> lifecycleWarnings = new CopyOnWriteArrayList<>();
     private final AtomicReference<Throwable> terminalError = new AtomicReference<>();
-    private boolean started;
-    private boolean finished;
-    private boolean errorNotified;
+    private final AtomicBoolean started = new AtomicBoolean(false);
+    private final AtomicBoolean finished = new AtomicBoolean(false);
+    private final AtomicBoolean errorNotified = new AtomicBoolean(false);
 
     LanguageModelGenerationRun(GenerateTextRequest request, String providerType, StopCondition initialStopWhen) {
         this.request = request;
@@ -61,10 +62,9 @@ final class LanguageModelGenerationRun implements LanguageModelToolExecutor.Tool
     }
 
     Mono<Void> start() {
-        if (started) {
+        if (!started.compareAndSet(false, true)) {
             return Mono.empty();
         }
-        started = true;
         return invoke(
                 "onStart",
                 lifecycle -> lifecycle.onStart(GenerationStartEvent.builder()
@@ -166,10 +166,9 @@ final class LanguageModelGenerationRun implements LanguageModelToolExecutor.Tool
     }
 
     Mono<Void> finish(GenerateTextResult result) {
-        if (finished) {
+        if (!finished.compareAndSet(false, true)) {
             return Mono.empty();
         }
-        finished = true;
         return invoke(
                 "onFinish",
                 lifecycle -> lifecycle.onFinish(GenerationFinishEvent.builder()
@@ -181,10 +180,9 @@ final class LanguageModelGenerationRun implements LanguageModelToolExecutor.Tool
 
     Mono<Void> error(Throwable error, Integer stepIndex, List<GenerationStep> steps) {
         recordTerminalError(error);
-        if (errorNotified || finished) {
+        if (finished.get() || !errorNotified.compareAndSet(false, true)) {
             return Mono.empty();
         }
-        errorNotified = true;
         return invoke(
                 "onError",
                 lifecycle -> lifecycle.onError(GenerationErrorEvent.builder()

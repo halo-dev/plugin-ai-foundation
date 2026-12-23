@@ -315,10 +315,9 @@ public class LanguageModelImpl implements LanguageModel {
                     })
                     .concatMap(response -> mapStreamResponse(request, run, response, streamState))
                     .concatWith(Flux.defer(() -> {
-                        if (streamState.finished.get()) {
+                        if (!streamState.finished.compareAndSet(false, true)) {
                             return Flux.empty();
                         }
-                        streamState.finished.set(true);
                         var finishReason = FinishReason.UNKNOWN;
                         var parts = new ArrayList<TextStreamPart>();
                         if (streamState.reasoningStarted.get()) {
@@ -2510,8 +2509,7 @@ public class LanguageModelImpl implements LanguageModel {
                 .forEach(parts::add);
 
         var rawFinishReason = responseMapper.extractFinishReason(response);
-        if (responseMapper.isFinish(rawFinishReason)) {
-            state.finished.set(true);
+        if (responseMapper.isFinish(rawFinishReason) && state.finished.compareAndSet(false, true)) {
             var finishReason = responseMapper.mapFinishReason(rawFinishReason);
             var usage = responseMapper.mapUsage(response);
             if (usage == null && state.usageResponse != null) {
@@ -2583,7 +2581,7 @@ public class LanguageModelImpl implements LanguageModel {
     private ReasoningContentExtractor.Extraction streamExtraction(ChatResponse response) {
         var result = response.getResult();
         var output = result != null ? result.getOutput() : null;
-        return reasoningExtractor.extract(responseMapper.extractText(response), outputMetadata(output));
+        return reasoningExtractor.extractStreamDelta(responseMapper.extractText(response), outputMetadata(output));
     }
 
     private String extractReasoning(ChatResponse response) {
@@ -2846,8 +2844,8 @@ public class LanguageModelImpl implements LanguageModel {
         private void appendReasoning(AssistantMessage output) {
             var metadata = outputMetadata(output);
             mergeOutputMetadata(outputMetadata, metadata);
-            var extraction = reasoningExtractor.extract("", metadata);
-            if (hasText(extraction.reasoningText())) {
+            var extraction = reasoningExtractor.extractStreamDelta("", metadata);
+            if (hasContent(extraction.reasoningText())) {
                 reasoning.append(extraction.reasoningText());
             }
         }
@@ -2949,8 +2947,8 @@ public class LanguageModelImpl implements LanguageModel {
                 if (output.getMetadata() != null) {
                     var metadata = outputMetadata(output);
                     mergeOutputMetadata(outputMetadata, metadata);
-                    var extraction = reasoningExtractor.extract("", metadata);
-                    if (hasText(extraction.reasoningText())) {
+                    var extraction = reasoningExtractor.extractStreamDelta("", metadata);
+                    if (hasContent(extraction.reasoningText())) {
                         reasoning.append(extraction.reasoningText());
                     }
                 }
