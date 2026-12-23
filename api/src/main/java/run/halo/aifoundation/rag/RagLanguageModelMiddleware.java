@@ -101,8 +101,9 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
                         return emptyContextPrepared(request, List.of());
                     }
                     return rerank(request, query, sources, metadata, context)
-                            .flatMap(reranked ->
-                                    pack(request, query, reranked.sources(), reranked.warnings(), metadata, context));
+                            .flatMap(reranked -> reranked.sources().isEmpty()
+                                    ? emptyContextPrepared(request, reranked.warnings())
+                                    : pack(request, query, reranked.sources(), reranked.warnings(), metadata, context));
                 }));
     }
 
@@ -234,6 +235,11 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
         }
         if (placement == RagPromptPlacement.NEW_USER_MESSAGE) {
             var messages = new ArrayList<>(messages(copy));
+            if (messages.isEmpty()
+                    && copy.getPrompt() != null
+                    && !copy.getPrompt().isBlank()) {
+                messages.add(ModelMessage.user(copy.getPrompt()));
+            }
             messages.add(ModelMessage.user(packedContext));
             copy.setPrompt(null);
             copy.setMessages(List.copyOf(messages));

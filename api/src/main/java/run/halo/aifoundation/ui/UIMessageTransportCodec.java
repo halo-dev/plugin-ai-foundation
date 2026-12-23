@@ -13,7 +13,11 @@ import run.halo.aifoundation.chat.GenerationRequestMetadata;
 import run.halo.aifoundation.chat.GenerationResponseMetadata;
 import run.halo.aifoundation.chat.GenerationWarning;
 import run.halo.aifoundation.chat.LanguageModelUsage;
+import run.halo.aifoundation.exception.InvalidMediaContentException;
+import run.halo.aifoundation.media.DataContent;
 import run.halo.aifoundation.message.ModelMessage;
+import run.halo.aifoundation.message.ModelMessagePart;
+import run.halo.aifoundation.message.ModelMessageRole;
 
 /**
  * Framework-neutral transport codec for UI message maps.
@@ -41,7 +45,7 @@ public final class UIMessageTransportCodec {
             throw invalid("transport.chunk.type.required", "UI message chunk transport value must include type");
         }
         if (type.startsWith("data-")) {
-            return new DataChunk(
+            return dataChunk(
                     type,
                     stringValue(map.get("id")),
                     stringValue(map.get("name")),
@@ -63,8 +67,10 @@ public final class UIMessageTransportCodec {
                         stringValue(map.get("delta")),
                         objectMap(map.get("providerMetadata")));
             case UIMessageChunkType.REASONING_END -> UIMessageChunks.reasoningEnd(stringValue(map.get("id")));
-            case UIMessageChunkType.DATA ->
-                UIMessageChunks.data(stringValue(map.get("name")), map.get("data"), transientValue(map));
+            case UIMessageChunkType.DATA -> {
+                var name = stringValue(map.get("name"));
+                yield dataChunk(dataTypeOrInvalid(name), name, name, map.get("data"), transientValue(map));
+            }
             case UIMessageChunkType.MESSAGE_METADATA -> UIMessageChunks.messageMetadata(map.get("messageMetadata"));
             case UIMessageChunkType.SOURCE_URL ->
                 UIMessageChunks.sourceUrl(
@@ -321,7 +327,7 @@ public final class UIMessageTransportCodec {
             throw invalid("transport.part.type.required", "UI message part transport value must include type");
         }
         if (type.startsWith("data-")) {
-            return new DataPart(
+            return dataPart(
                     type,
                     stringValue(map.get("id")),
                     stringValue(map.get("name")),
@@ -353,8 +359,7 @@ public final class UIMessageTransportCodec {
                         objectMap(map.get("providerMetadata")));
             case UIMessageChunkType.DATA -> {
                 var name = stringValue(map.get("name"));
-                yield new DataPart(
-                        UIMessageDynamicNames.dataType(name), name, name, map.get("data"), transientValue(map));
+                yield dataPart(dataTypeOrInvalid(name), name, name, map.get("data"), transientValue(map));
             }
             case UIMessageChunkType.SOURCE_URL ->
                 UIMessageParts.sourceUrl(
@@ -753,6 +758,30 @@ public final class UIMessageTransportCodec {
         }
     }
 
+    private static DataChunk dataChunk(String type, String id, String name, Object data, boolean transientData) {
+        try {
+            return new DataChunk(type, id, name, data, transientData);
+        } catch (IllegalArgumentException e) {
+            throw invalid("transport.data.invalid", e.getMessage());
+        }
+    }
+
+    private static DataPart dataPart(String type, String id, String name, Object data, boolean transientData) {
+        try {
+            return new DataPart(type, id, name, data, transientData);
+        } catch (IllegalArgumentException e) {
+            throw invalid("transport.data.invalid", e.getMessage());
+        }
+    }
+
+    private static String dataTypeOrInvalid(String name) {
+        try {
+            return UIMessageDynamicNames.dataType(name);
+        } catch (IllegalArgumentException e) {
+            throw invalid("transport.data.invalid", e.getMessage());
+        }
+    }
+
     private static List<ModelMessage> modelMessagesValue(Object value) {
         if (value == null) {
             return null;
@@ -760,13 +789,95 @@ public final class UIMessageTransportCodec {
         if (!(value instanceof List<?> items)) {
             throw invalid("transport.response.messages.invalid", "Expected response messages to be a list");
         }
-        var messages = new ArrayList<ModelMessage>();
+        var messages = new ArrayList<ModelMessage>(items.size());
         for (var item : items) {
+            if (item == null) {
+                continue;
+            }
             if (item instanceof ModelMessage message) {
                 messages.add(message);
+            } else {
+                messages.add(modelMessageValue(item));
             }
         }
         return List.copyOf(messages);
+    }
+
+    private static ModelMessage modelMessageValue(Object value) {
+        var map = objectMap(value);
+        var roleText = stringValue(map.get("role"));
+        if (roleText == null || roleText.isBlank()) {
+            throw invalid("transport.response.message.role.required", "Response message role must not be blank");
+        }
+        ModelMessageRole role;
+        try {
+            role = ModelMessageRole.valueOf(roleText.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw invalid(
+                    "transport.response.message.role.unsupported", "Unsupported response message role: " + roleText);
+        }
+        var contentValue = map.get("content");
+        List<ModelMessagePart> parts = List.of();
+        if (contentValue != null) {
+            if (!(contentValue instanceof List<?> contentItems)) {
+                throw invalid(
+                        "transport.response.message.content.invalid", "Expected response message content to be a list");
+            }
+            var decoded = new ArrayList<ModelMessagePart>(contentItems.size());
+            for (var item : contentItems) {
+                if (item == null) {
+                    continue;
+                }
+                if (item instanceof ModelMessagePart part) {
+                    decoded.add(part);
+                } else {
+                    decoded.add(modelMessagePartValue(item));
+                }
+            }
+            parts = List.copyOf(decoded);
+        }
+        return new ModelMessage(role, parts);
+    }
+
+    private static ModelMessagePart modelMessagePartValue(Object value) {
+        var map = objectMap(value);
+        try {
+            return ModelMessagePart.builder()
+                    .type(stringValue(map.get("type")))
+                    .text(stringValue(map.get("text")))
+                    .media(dataContentValue(map.get("media")))
+                    .signature(stringValue(map.get("signature")))
+                    .approvalId(stringValue(map.get("approvalId")))
+                    .toolCallId(stringValue(map.get("toolCallId")))
+                    .toolName(stringValue(map.get("toolName")))
+                    .stepIndex(integerValue(map.get("stepIndex")))
+                    .input(map.get("input") != null ? objectMap(map.get("input")) : null)
+                    .result(map.get("result"))
+                    .errorText(stringValue(map.get("errorText")))
+                    .approved(booleanValue(map.get("approved")))
+                    .reason(stringValue(map.get("reason")))
+                    .providerMetadata(
+                            map.get("providerMetadata") != null ? objectMap(map.get("providerMetadata")) : null)
+                    .build();
+        } catch (IllegalArgumentException | InvalidMediaContentException e) {
+            throw invalid("transport.response.message.part.invalid", e.getMessage());
+        }
+    }
+
+    private static DataContent dataContentValue(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof DataContent content) {
+            return content;
+        }
+        var map = objectMap(value);
+        return DataContent.builder()
+                .url(stringValue(map.get("url")))
+                .data(stringValue(map.get("data")))
+                .mediaType(stringValue(map.get("mediaType")))
+                .filename(stringValue(map.get("filename")))
+                .build();
     }
 
     private static Map<String, List<String>> headersValue(Object value) {

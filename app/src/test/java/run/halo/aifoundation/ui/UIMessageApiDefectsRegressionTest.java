@@ -45,6 +45,7 @@ class UIMessageApiDefectsRegressionTest {
                 .id("resp-1")
                 .model("gpt-4.1")
                 .timestamp(Instant.parse("2026-01-01T00:00:00Z"))
+                .messages(List.of(run.halo.aifoundation.message.ModelMessage.assistant("Hi")))
                 .headers(Map.of("x-request-id", List.of("hdr-1")))
                 .metadata(Map.of("providerType", "openai"))
                 .build();
@@ -68,11 +69,19 @@ class UIMessageApiDefectsRegressionTest {
                 "request", Map.of("id", "req-1", "model", "gpt-4.1", "metadata", Map.of("providerType", "openai")),
                 "response",
                         Map.of(
-                                "id", "resp-1",
-                                "model", "gpt-4.1",
-                                "timestamp", "2026-01-01T00:00:00Z",
-                                "headers", Map.of("x-request-id", List.of("hdr-1")),
-                                "metadata", Map.of("providerType", "openai")),
+                                "id",
+                                "resp-1",
+                                "model",
+                                "gpt-4.1",
+                                "timestamp",
+                                "2026-01-01T00:00:00Z",
+                                "messages",
+                                List.of(Map.of(
+                                        "role", "assistant", "content", List.of(Map.of("type", "text", "text", "Hi")))),
+                                "headers",
+                                Map.of("x-request-id", List.of("hdr-1")),
+                                "metadata",
+                                Map.of("providerType", "openai")),
                 "providerMetadata", Map.of("p", "v")));
         assertThat(finishStepFromMaps).isEqualTo(finishStep);
 
@@ -107,6 +116,13 @@ class UIMessageApiDefectsRegressionTest {
         var nullStateChunk =
                 new ToolChunk("tool-weather", "call-1", "weather", null, null, null, null, null, null, Map.of());
         assertThatThrownBy(() -> UIMessageTransportCodec.chunkToMap(nullStateChunk))
+                .isInstanceOf(InvalidUIMessageException.class);
+
+        assertThatThrownBy(() -> UIMessageTransportCodec.partFromMap(
+                        Map.of("type", "data-foo", "id", "1", "name", "bar", "data", "x")))
+                .isInstanceOf(InvalidUIMessageException.class);
+        assertThatThrownBy(() -> UIMessageTransportCodec.chunkFromMap(
+                        Map.of("type", "data-foo", "id", "1", "name", "bar", "data", "x")))
                 .isInstanceOf(InvalidUIMessageException.class);
     }
 
@@ -195,6 +211,28 @@ class UIMessageApiDefectsRegressionTest {
 
             assertThat(chunks).hasSize(1);
             assertThat(readErrors).hasValue(1);
+            assertThat(dropped.get()).isNull();
+        } finally {
+            Hooks.resetOnErrorDropped();
+        }
+    }
+
+    @Test
+    void createWithOptionsReportsFinishHandlerFailureToReadErrorHandler() {
+        var dropped = new AtomicReference<Throwable>();
+        var captured = new AtomicReference<Throwable>();
+        Hooks.onErrorDropped(dropped::set);
+        try {
+            UIMessageStreams.createWithOptions(options -> options.onReadError(captured::set)
+                            .onFinish(finish -> {
+                                throw new IllegalStateException("persist failed");
+                            })
+                            .execute(writer -> writer.writeText("hello")))
+                    .chunks()
+                    .collectList()
+                    .block();
+
+            assertThat(captured.get()).isInstanceOf(IllegalStateException.class).hasMessage("persist failed");
             assertThat(dropped.get()).isNull();
         } finally {
             Hooks.resetOnErrorDropped();

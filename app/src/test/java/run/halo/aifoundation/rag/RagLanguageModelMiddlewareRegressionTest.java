@@ -208,6 +208,117 @@ class RagLanguageModelMiddlewareRegressionTest {
     }
 
     @Test
+    void rerankerReturningEmptySourcesHonorsEmptyContextPolicy() {
+        var modelCalls = new AtomicInteger();
+        var model = LanguageModelMiddlewares.wrap(
+                new StubLanguageModel(new AtomicReference<>(), modelCalls),
+                RagMiddlewares.rag(RagMiddlewareOptions.defaults(request -> Mono.just(RetrievedContext.builder()
+                                .sources(List.of(source("s1", "doc 1")))
+                                .build()))
+                        .toBuilder()
+                        .reranker(request -> Mono.just(List.of()))
+                        .emptyContextPolicy(RagEmptyContextPolicy.SKIP_MODEL)
+                        .emptyContextText("No relevant context after rerank.")
+                        .build()));
+
+        StepVerifier.create(model.generateText("Hello"))
+                .assertNext(result -> assertThat(result.getText()).isEqualTo("No relevant context after rerank."))
+                .verifyComplete();
+        assertThat(modelCalls).hasValue(0);
+    }
+
+    @Test
+    void newUserMessagePlacementPreservesOriginalPrompt() {
+        var capturedRequest = new AtomicReference<GenerateTextRequest>();
+        var model = LanguageModelMiddlewares.wrap(
+                new StubLanguageModel(capturedRequest),
+                RagMiddlewares.rag(RagMiddlewareOptions.defaults(request -> Mono.just(RetrievedContext.builder()
+                                .sources(List.of(source("s1", "Halo docs")))
+                                .build()))
+                        .toBuilder()
+                        .promptPlacement(RagPromptPlacement.NEW_USER_MESSAGE)
+                        .build()));
+
+        var original = GenerateTextRequest.builder().prompt("What is Halo?").build();
+        StepVerifier.create(model.generateText(original)).expectNextCount(1).verifyComplete();
+
+        assertThat(original.getPrompt()).isEqualTo("What is Halo?");
+        assertThat(original.getMessages()).isNull();
+        assertThat(capturedRequest.get().getPrompt()).isNull();
+        assertThat(capturedRequest.get().getMessages()).hasSize(2);
+        assertThat(capturedRequest
+                        .get()
+                        .getMessages()
+                        .get(0)
+                        .getContent()
+                        .getFirst()
+                        .getText())
+                .isEqualTo("What is Halo?");
+        assertThat(capturedRequest
+                        .get()
+                        .getMessages()
+                        .get(1)
+                        .getContent()
+                        .getFirst()
+                        .getText())
+                .contains("Halo docs");
+    }
+
+    @Test
+    void copyRequestCopiesAllDeclaredGenerateTextRequestFields() throws Exception {
+        var middleware = new RagLanguageModelMiddleware(RagMiddlewareOptions.defaults(request -> Mono.empty()));
+        var original = GenerateTextRequest.builder()
+                .system("sys")
+                .prompt("prompt")
+                .messages(List.of(ModelMessage.user("u")))
+                .maxOutputTokens(128)
+                .temperature(0.5)
+                .topP(0.9)
+                .topK(40)
+                .minP(0.1)
+                .presencePenalty(0.2)
+                .frequencyPenalty(0.3)
+                .repetitionPenalty(1.1)
+                .logprobs(true)
+                .topLogprobs(3)
+                .parallelToolCalls(true)
+                .stopSequences(List.of("END"))
+                .seed(42)
+                .maxRetries(2)
+                .reasoning(run.halo.aifoundation.chat.ReasoningOptions.enabled())
+                .headers(Map.of("x-test", "1"))
+                .metadata(Map.of("m", "1"))
+                .context(Map.of("c", "1"))
+                .output(run.halo.aifoundation.schema.OutputSpec.json())
+                .tools(List.of())
+                .toolChoice(run.halo.aifoundation.tool.ToolChoice.auto())
+                .stopWhen(run.halo.aifoundation.chat.StopCondition.stepCountIs(2))
+                .prepareStep(ctx -> null)
+                .lifecycle(new run.halo.aifoundation.lifecycle.GenerationLifecycle() {})
+                .toolCallRepair(ctx -> Mono.empty())
+                .cancellationToken(new CancellationSource().token())
+                .timeouts(
+                        run.halo.aifoundation.chat.GenerationTimeouts.builder().build())
+                .middleware(middleware)
+                .build();
+
+        var copyMethod = RagLanguageModelMiddleware.class.getDeclaredMethod("copyRequest", GenerateTextRequest.class);
+        copyMethod.setAccessible(true);
+        var copy = (GenerateTextRequest) copyMethod.invoke(middleware, original);
+
+        assertThat(copy).isNotSameAs(original);
+        for (var field : GenerateTextRequest.class.getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            field.setAccessible(true);
+            assertThat(field.get(copy))
+                    .as("field %s should be copied", field.getName())
+                    .isEqualTo(field.get(original));
+        }
+    }
+
+    @Test
     void rejectsNegativeOptions() {
         assertThatThrownBy(() -> new RagLanguageModelMiddleware(
                         RagMiddlewareOptions.defaults(request -> Mono.empty()).toBuilder()
