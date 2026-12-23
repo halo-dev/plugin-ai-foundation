@@ -1293,19 +1293,16 @@ public class LanguageModelImpl implements LanguageModel {
 
     private List<org.springframework.ai.chat.messages.Message> buildMessages(GenerateTextRequest request) {
         var messages = new ArrayList<org.springframework.ai.chat.messages.Message>();
-        if (hasText(request.getSystem())) {
-            messages.add(new SystemMessage(request.getSystem().trim()));
-        }
-        var outputInstruction = structuredOutputHandler.instruction(
-                request.getOutput(), providerOptions.structuredOutputSupport() != StructuredOutputSupport.JSON_SCHEMA);
-        if (hasText(outputInstruction)) {
-            messages.add(new SystemMessage(outputInstruction));
+        var requestMessages = hasText(request.getPrompt()) ? List.<ModelMessage>of() : nullSafe(request.getMessages());
+        var leadingSystem = resolveLeadingSystem(request, requestMessages);
+        if (hasText(leadingSystem.text())) {
+            messages.add(new SystemMessage(leadingSystem.text()));
         }
         if (hasText(request.getPrompt())) {
             messages.add(new UserMessage(request.getPrompt().trim()));
         } else {
-            var suppressedToolCallIds = completedApprovalToolCallIds(request.getMessages());
-            request.getMessages().stream()
+            var suppressedToolCallIds = completedApprovalToolCallIds(requestMessages);
+            requestMessages.subList(leadingSystem.consumedMessageCount(), requestMessages.size()).stream()
                     .map(message -> providerMessage(message, suppressedToolCallIds))
                     .filter(Objects::nonNull)
                     .map(messageMapper::convert)
@@ -1445,7 +1442,7 @@ public class LanguageModelImpl implements LanguageModel {
         requestValidator.validateTools(stepRequest);
         parameterValidator.validate(stepRequest);
         List<ModelMessage> executionMessages = prepared.getMessages() != null
-                ? new ArrayList<>(prepared.getMessages())
+                ? initialExecutionMessages(stepRequest)
                 : new ArrayList<>(nullSafe(currentExecutionMessages));
         List<org.springframework.ai.chat.messages.Message> providerMessages =
                 prepared.getMessages() != null ? buildMessages(stepRequest) : new ArrayList<>(currentMessages);
@@ -1533,20 +1530,72 @@ public class LanguageModelImpl implements LanguageModel {
 
     private List<ModelMessage> initialExecutionMessages(GenerateTextRequest request) {
         var messages = new ArrayList<ModelMessage>();
-        if (hasText(request.getSystem())) {
-            messages.add(ModelMessage.system(request.getSystem().trim()));
-        }
-        var outputInstruction = structuredOutputHandler.instruction(
-                request.getOutput(), providerOptions.structuredOutputSupport() != StructuredOutputSupport.JSON_SCHEMA);
-        if (hasText(outputInstruction)) {
-            messages.add(ModelMessage.system(outputInstruction));
+        var requestMessages = hasText(request.getPrompt()) ? List.<ModelMessage>of() : nullSafe(request.getMessages());
+        var leadingSystem = resolveLeadingSystem(request, requestMessages);
+        if (leadingSystem.executionMessage() != null) {
+            messages.add(leadingSystem.executionMessage());
         }
         if (hasText(request.getPrompt())) {
             messages.add(ModelMessage.user(request.getPrompt().trim()));
-        } else if (request.getMessages() != null) {
-            messages.addAll(request.getMessages());
+        } else {
+            messages.addAll(requestMessages.subList(leadingSystem.consumedMessageCount(), requestMessages.size()));
         }
         return messages;
+    }
+
+    private LeadingSystemMessages resolveLeadingSystem(
+            GenerateTextRequest request, List<ModelMessage> requestMessages) {
+        var leadingSystemCount = leadingSystemMessageCount(requestMessages);
+        var segments = new ArrayList<String>();
+        var merged = false;
+        if (hasText(request.getSystem())) {
+            segments.add(request.getSystem().trim());
+            merged = true;
+        }
+        for (var index = 0; index < leadingSystemCount; index++) {
+            var text = systemMessageText(requestMessages.get(index));
+            if (hasText(text)) {
+                segments.add(text);
+            }
+        }
+        if (leadingSystemCount > 1) {
+            merged = true;
+        }
+        var outputInstruction = structuredOutputHandler.instruction(
+                request.getOutput(), providerOptions.structuredOutputSupport() != StructuredOutputSupport.JSON_SCHEMA);
+        if (hasText(outputInstruction) && segments.stream().noneMatch(segment -> segment.contains(outputInstruction))) {
+            segments.add(outputInstruction);
+            merged = true;
+        }
+        if (segments.isEmpty()) {
+            return new LeadingSystemMessages(null, null, leadingSystemCount);
+        }
+        var text = String.join("\n\n", segments);
+        var executionMessage =
+                !merged && leadingSystemCount == 1 ? requestMessages.getFirst() : ModelMessage.system(text);
+        return new LeadingSystemMessages(text, executionMessage, leadingSystemCount);
+    }
+
+    private int leadingSystemMessageCount(List<ModelMessage> messages) {
+        var count = 0;
+        while (count < messages.size()) {
+            var message = messages.get(count);
+            if (message == null || message.getRole() != ModelMessageRole.SYSTEM) {
+                break;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private String systemMessageText(ModelMessage message) {
+        if (message == null || message.getContent() == null) {
+            return "";
+        }
+        return message.getContent().stream()
+                .filter(part -> part != null && PartType.isText(part.getType()) && part.getText() != null)
+                .map(ModelMessagePart::getText)
+                .collect(Collectors.joining());
     }
 
     private void validateRequest(GenerateTextRequest request) {
@@ -2930,6 +2979,8 @@ public class LanguageModelImpl implements LanguageModel {
             GenerationRequestMetadata request,
             GenerationResponseMetadata response,
             Map<String, Object> providerMetadata) {}
+
+    private record LeadingSystemMessages(String text, ModelMessage executionMessage, int consumedMessageCount) {}
 
     private record PreparedInvocation(
             GenerateTextRequest request,
