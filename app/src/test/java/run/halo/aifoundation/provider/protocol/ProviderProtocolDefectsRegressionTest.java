@@ -215,6 +215,9 @@ class ProviderProtocolDefectsRegressionTest {
     @SuppressWarnings("unchecked")
     void messageMapperMergesMultiBlockReasoningMetadataWithoutOverwriting() {
         var mapper = new LanguageModelMessageMapper("anthropic");
+        var blocksWithNull = new java.util.ArrayList<Object>();
+        blocksWithNull.add(Map.of("type", "thinking", "thinking", "Step 2."));
+        blocksWithNull.add(null);
         var message = new ModelMessage(
                 ModelMessageRole.ASSISTANT,
                 List.of(
@@ -229,11 +232,7 @@ class ProviderProtocolDefectsRegressionTest {
                                 .build()),
                         ModelMessagePart.reasoning(ReasoningPart.builder()
                                 .text("Step 2.")
-                                .providerMetadata(Map.of(
-                                        "anthropic",
-                                        Map.of(
-                                                "reasoningBlocks",
-                                                List.of(Map.of("type", "thinking", "thinking", "Step 2.")))))
+                                .providerMetadata(Map.of("anthropic", Map.of("reasoningBlocks", blocksWithNull)))
                                 .build()),
                         ModelMessagePart.text("Done")));
 

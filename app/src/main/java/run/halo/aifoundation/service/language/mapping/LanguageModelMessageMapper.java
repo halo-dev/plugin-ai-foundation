@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -225,8 +226,8 @@ public final class LanguageModelMessageMapper {
                     && existing instanceof List<?> existingList
                     && value instanceof List<?> incomingList) {
                 var merged = new ArrayList<Object>(existingList.size() + incomingList.size());
-                merged.addAll(existingList);
-                merged.addAll(incomingList);
+                existingList.stream().filter(Objects::nonNull).forEach(merged::add);
+                incomingList.stream().filter(Objects::nonNull).forEach(merged::add);
                 target.put(key, List.copyOf(merged));
                 return;
             }
