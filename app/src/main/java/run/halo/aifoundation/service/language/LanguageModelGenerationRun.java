@@ -2,9 +2,9 @@ package run.halo.aifoundation.service.language;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import reactor.core.publisher.Mono;
@@ -34,7 +34,7 @@ final class LanguageModelGenerationRun implements LanguageModelToolExecutor.Tool
     private final GenerateTextRequest request;
     private final String providerType;
     private final StopCondition initialStopWhen;
-    private final ArrayList<GenerationWarning> lifecycleWarnings = new ArrayList<>();
+    private final List<GenerationWarning> lifecycleWarnings = new CopyOnWriteArrayList<>();
     private final AtomicReference<Throwable> terminalError = new AtomicReference<>();
     private boolean started;
     private boolean finished;
