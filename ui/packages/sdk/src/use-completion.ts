@@ -36,6 +36,7 @@ interface CompletionStore {
   status: ReturnType<typeof ref<'idle' | 'loading'>>
   error: ReturnType<typeof shallowRef<Error | undefined>>
   abortController?: AbortController
+  requestId: number
 }
 
 const stores = new Map<string, CompletionStore>()
@@ -55,12 +56,15 @@ export function useCompletion(options: UseCompletionOptions = {}) {
     prompt?: string,
     requestOptions: CompletionRequestOptions = {},
   ): Promise<string | undefined> {
+    store.abortController?.abort()
+    const requestId = ++store.requestId
     const actualPrompt = prompt ?? store.input.value ?? ''
     store.status.value = 'loading'
     store.error.value = undefined
     store.completion.value = ''
     const abortController = new AbortController()
     store.abortController = abortController
+    const isCurrentRequest = () => store.requestId === requestId
     try {
       const body = {
         ...(await resolve(options.body)),
@@ -84,11 +88,20 @@ export function useCompletion(options: UseCompletionOptions = {}) {
         signal: abortController.signal,
       })
       for await (const chunk of readTextStream(response.body!)) {
+        if (!isCurrentRequest()) {
+          break
+        }
         store.completion.value += chunk
+      }
+      if (!isCurrentRequest()) {
+        return undefined
       }
       options.onFinish?.(actualPrompt, store.completion.value)
       return store.completion.value
     } catch (error) {
+      if (!isCurrentRequest()) {
+        return undefined
+      }
       if (!isAbortError(error) && !abortController.signal.aborted) {
         const normalized = toError(error)
         store.error.value = normalized
@@ -99,7 +112,9 @@ export function useCompletion(options: UseCompletionOptions = {}) {
       if (store.abortController === abortController) {
         store.abortController = undefined
       }
-      store.status.value = 'idle'
+      if (isCurrentRequest()) {
+        store.status.value = 'idle'
+      }
     }
   }
 
@@ -186,6 +201,7 @@ function getOrCreateStore(id: string, options: UseCompletionOptions): Completion
     input: ref(options.initialInput ?? ''),
     status: ref('idle'),
     error: shallowRef(),
+    requestId: 0,
   }
   stores.set(id, store)
   return store

@@ -1177,7 +1177,7 @@ describe('Chat', () => {
     ])
   })
 
-  it('regenerates by truncating the target assistant message', async () => {
+  it('regenerates by truncating the target assistant message and later history from state and request', async () => {
     const transport = new RecordingTransport([{ type: 'text-delta', id: 'new', delta: 'New' }])
     const state = createPlainChatState({
       messages: [
@@ -1187,9 +1187,20 @@ describe('Chat', () => {
           role: 'assistant',
           parts: [{ type: 'text', id: 'text-2', text: 'Old' }],
         },
+        { id: 'user-2', role: 'user', parts: [{ type: 'text', id: 'text-3', text: 'Later' }] },
+        {
+          id: 'assistant-2',
+          role: 'assistant',
+          parts: [{ type: 'text', id: 'text-4', text: 'Later answer' }],
+        },
       ],
     })
-    const chat = new Chat({ id: 'chat-1', state, transport, generateId: () => 'assistant-2' })
+    const chat = new Chat({
+      id: 'chat-1',
+      state,
+      transport,
+      generateId: () => 'assistant-new',
+    })
 
     await chat.regenerate({ messageId: 'assistant-1' })
 
@@ -1198,11 +1209,12 @@ describe('Chat', () => {
       'user-1',
       'assistant-1',
     ])
+    expect(chat.messages.map((message) => message.id)).toEqual(['user-1', 'assistant-new'])
     expect(messageText(chat.messages[1])).toBe('New')
   })
 
   it('appends tool result and auto submits when configured', async () => {
-    const transport = new RecordingTransport([])
+    const transport = new SequenceTransport([[]])
     const chat = new Chat({
       id: 'chat-1',
       state: createPlainChatState({
@@ -1236,7 +1248,8 @@ describe('Chat', () => {
         output: { ok: true },
       }),
     )
-    expect(transport.options?.trigger).toBe('submit-message')
+    expect(transport.calls).toHaveLength(1)
+    expect(transport.calls[0]?.trigger).toBe('submit-message')
   })
 
   it('adds tool output and approval response by resolving tool metadata from messages', async () => {
@@ -2066,6 +2079,123 @@ describe('Chat', () => {
     expect(chat.messages).toHaveLength(2)
   })
 
+  it('aborts the previous response and ignores its late chunks when a new request starts', async () => {
+    const releaseFirst = deferred<void>()
+    const releaseSecond = deferred<void>()
+    const signals: AbortSignal[] = []
+    let call = 0
+    const transport: ChatTransport = {
+      async sendMessages(options) {
+        call += 1
+        const currentCall = call
+        signals.push(options.abortSignal as AbortSignal)
+        return (async function* () {
+          if (currentCall === 1) {
+            yield { type: 'text-delta', id: 'text-1', delta: 'Old' }
+            await releaseFirst.promise
+            yield { type: 'text-delta', id: 'text-1', delta: ' Stale' }
+          } else {
+            yield { type: 'text-delta', id: 'text-2', delta: 'New' }
+            await releaseSecond.promise
+          }
+          yield { type: 'finish', finishReason: 'stop' }
+        })()
+      },
+    }
+    let generated = 0
+    const chat = new Chat({
+      id: 'chat-1',
+      transport,
+      generateId: () => `msg-${generated++}`,
+    })
+
+    const first = chat.sendMessage({ text: 'First' })
+    await waitFor(() => chat.messages.length === 2)
+
+    const second = chat.sendMessage({ text: 'Second' })
+    await waitFor(() => signals.length === 2)
+    expect(signals[0]?.aborted).toBe(true)
+
+    releaseFirst.resolve()
+    await first
+    expect(chat.status).toBe('streaming')
+    expect(chat.messages.map((message) => messageText(message))).not.toContain('Old Stale')
+
+    releaseSecond.resolve()
+    await second
+
+    expect(chat.status).toBe('ready')
+    const assistants = chat.messages.filter((message) => message.role === 'assistant')
+    expect(assistants).toHaveLength(2)
+    expect(messageText(assistants[1]!)).toBe('New')
+  })
+
+  it('aborts an active response when regenerating another assistant message', async () => {
+    const releaseFirst = deferred<void>()
+    const signals: AbortSignal[] = []
+    let call = 0
+    const transport: ChatTransport = {
+      async sendMessages(options) {
+        call += 1
+        const currentCall = call
+        signals.push(options.abortSignal as AbortSignal)
+        return (async function* () {
+          if (currentCall === 1) {
+            yield { type: 'text-delta', id: 'text-old', delta: 'Old' }
+            await releaseFirst.promise
+            yield { type: 'text-delta', id: 'text-old', delta: ' Stale' }
+          } else {
+            yield { type: 'text-delta', id: 'text-regenerated', delta: 'Regenerated' }
+          }
+          yield { type: 'finish', finishReason: 'stop' }
+        })()
+      },
+    }
+    let generated = 0
+    const chat = new Chat({
+      id: 'chat-1',
+      transport,
+      generateId: () => `msg-${generated++}`,
+      messages: [
+        { id: 'user-1', role: 'user', parts: [{ type: 'text', id: 'text-user', text: 'Hello' }] },
+        {
+          id: 'assistant-1',
+          role: 'assistant',
+          parts: [{ type: 'text', id: 'text-target', text: 'Old answer' }],
+        },
+      ],
+    })
+
+    const sending = chat.sendMessage({ text: 'Next' })
+    await waitFor(() => chat.messages.length === 4)
+
+    const regenerating = chat.regenerate({ messageId: 'assistant-1' })
+    await waitFor(() => signals.length === 2)
+    expect(signals[0]?.aborted).toBe(true)
+
+    releaseFirst.resolve()
+    await sending
+    await regenerating
+
+    expect(chat.status).toBe('ready')
+    expect(chat.messages.map((message) => message.id)).toEqual(['user-1', 'msg-2'])
+    expect(messageText(chat.messages[1]!)).toBe('Regenerated')
+  })
+
+  it('removes abort listeners after each stream chunk', async () => {
+    const abortSignal = trackingAbortSignal()
+    const stream = (async function* () {
+      yield { type: 'text-delta', id: 'text-1', delta: 'A' } satisfies UIMessageChunk
+      yield { type: 'text-delta', id: 'text-1', delta: 'B' } satisfies UIMessageChunk
+      yield { type: 'text-delta', id: 'text-1', delta: 'C' } satisfies UIMessageChunk
+      yield { type: 'finish', finishReason: 'stop' } satisfies UIMessageChunk
+    })()
+
+    await readUIMessageStream({ stream, abortSignal })
+
+    expect(abortSignal.listenerCount()).toBe(0)
+  })
+
   it('does not auto submit pending tool continuations after abort', async () => {
     const calls: SendMessagesOptions[] = []
     const transport: ChatTransport = {
@@ -2334,4 +2464,18 @@ function deferred<T>(): {
     reject = rejectPromise
   })
   return { promise, resolve, reject }
+}
+
+function trackingAbortSignal(): AbortSignal & { listenerCount: () => number } {
+  const listeners = new Set<unknown>()
+  return {
+    aborted: false,
+    addEventListener: (_type: string, listener: unknown) => {
+      listeners.add(listener)
+    },
+    removeEventListener: (_type: string, listener: unknown) => {
+      listeners.delete(listener)
+    },
+    listenerCount: () => listeners.size,
+  } as unknown as AbortSignal & { listenerCount: () => number }
 }
