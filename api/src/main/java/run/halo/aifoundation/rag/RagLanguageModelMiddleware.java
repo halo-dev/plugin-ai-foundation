@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import run.halo.aifoundation.chat.FinishReason;
@@ -16,6 +17,7 @@ import run.halo.aifoundation.chat.middleware.LanguageModelGenerateContext;
 import run.halo.aifoundation.chat.middleware.LanguageModelMiddleware;
 import run.halo.aifoundation.chat.middleware.LanguageModelStreamContext;
 import run.halo.aifoundation.chat.middleware.StreamTextNext;
+import run.halo.aifoundation.exception.AiGenerationCancelledException;
 import run.halo.aifoundation.message.ModelMessage;
 import run.halo.aifoundation.message.ModelMessagePart;
 import run.halo.aifoundation.message.ModelMessageRole;
@@ -32,13 +34,15 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
     private final RagMiddlewareOptions options;
 
     public RagLanguageModelMiddleware(RagMiddlewareOptions options) {
+        Objects.requireNonNull(options, "options must not be null");
+        Objects.requireNonNull(options.getRetriever(), "retriever must not be null");
         this.options = withDefaults(options);
-        Objects.requireNonNull(this.options.getRetriever(), "retriever must not be null");
     }
 
     @Override
     public Mono<GenerateTextResult> wrapGenerate(LanguageModelGenerateContext context, GenerateTextNext next) {
         return prepare(context.request()).flatMap(prepared -> {
+            checkCancellation(prepared.request());
             if (prepared.skipModel()) {
                 return Mono.just(emptyContextResult(prepared));
             }
@@ -50,32 +54,38 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
     @Override
     public StreamTextResult wrapStream(LanguageModelStreamContext context, StreamTextNext next) {
         var prepared = prepare(context.request()).cache();
-        var streamResult = prepared.map(value -> value.skipModel()
-                        ? emptyContextStream(value)
-                        : withSourceStream(next.stream(value.request()), value.sources(), value.warnings()))
+        var streamResult = prepared.map(value -> {
+                    checkCancellation(value.request());
+                    return value.skipModel()
+                            ? emptyContextStream(value)
+                            : withSourceStream(next.stream(value.request()), value.sources(), value.warnings());
+                })
                 .cache();
         return run.halo.aifoundation.chat.middleware.LanguageModelMiddlewares.defer(streamResult);
     }
 
     private Mono<PreparedRagRequest> prepare(GenerateTextRequest request) {
-        var query = query(request);
-        var metadata = options.getMetadata() != null ? options.getMetadata() : Map.<String, Object>of();
-        var callerContext = options.getContext() != null ? options.getContext() : Map.<String, Object>of();
-        var retrievalRequest = RagRetrievalRequest.builder()
-                .query(query)
-                .generationRequest(request)
-                .messages(messages(request))
-                .maxResults(options.getMaxResults())
-                .minScore(options.getMinScore())
-                .metadata(metadata)
-                .context(callerContext)
-                .options(options.getRetrieverOptions())
-                .build();
-        return invokeLifecycleStart("retrieval", query, metadata, callerContext)
-                .then(options.getRetriever().retrieve(retrievalRequest))
-                .flatMap(context -> usableSources(context)
-                        .flatMap(sources -> afterRetrieval(request, query, sources, metadata, callerContext)))
-                .onErrorResume(error -> handleRetrievalError(request, query, metadata, callerContext, error));
+        return Mono.defer(() -> {
+            checkCancellation(request);
+            var query = query(request);
+            var metadata = options.getMetadata() != null ? options.getMetadata() : Map.<String, Object>of();
+            var callerContext = options.getContext() != null ? options.getContext() : Map.<String, Object>of();
+            var retrievalRequest = RagRetrievalRequest.builder()
+                    .query(query)
+                    .generationRequest(request)
+                    .messages(messages(request))
+                    .maxResults(options.getMaxResults())
+                    .minScore(options.getMinScore())
+                    .metadata(metadata)
+                    .context(callerContext)
+                    .options(options.getRetrieverOptions())
+                    .build();
+            return invokeLifecycleStart("retrieval", query, metadata, callerContext)
+                    .then(Mono.defer(() -> options.getRetriever().retrieve(retrievalRequest)))
+                    .flatMap(context -> usableSources(context)
+                            .flatMap(sources -> afterRetrieval(request, query, sources, metadata, callerContext)))
+                    .onErrorResume(error -> handleRetrievalError(request, query, metadata, callerContext, error));
+        });
     }
 
     private Mono<PreparedRagRequest> afterRetrieval(
@@ -86,18 +96,24 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
             Map<String, Object> context) {
         return invokeLifecycleFinish("retrieval", query, sources.size(), null, metadata, context)
                 .then(Mono.defer(() -> {
+                    checkCancellation(request);
                     if (sources.isEmpty()) {
                         return emptyContextPrepared(request, List.of());
                     }
-                    return rerank(query, sources, metadata, context)
-                            .flatMap(reranked -> pack(request, query, reranked, metadata, context));
+                    return rerank(request, query, sources, metadata, context)
+                            .flatMap(reranked -> reranked.sources().isEmpty()
+                                    ? emptyContextPrepared(request, reranked.warnings())
+                                    : pack(request, query, reranked.sources(), reranked.warnings(), metadata, context));
                 }));
     }
 
     private Mono<List<RetrievedSource>> usableSources(RetrievedContext context) {
+        if (Integer.valueOf(0).equals(options.getMaxResults())) {
+            return Mono.just(List.of());
+        }
         var sources =
                 context != null && context.getSources() != null ? context.getSources() : List.<RetrievedSource>of();
-        return Mono.just(sources.stream()
+        var filtered = sources.stream()
                 .filter(source -> source != null)
                 .filter(source -> source.getUsedForContext() == null || Boolean.TRUE.equals(source.getUsedForContext()))
                 .filter(source ->
@@ -105,15 +121,23 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
                 .filter(source -> options.getMinScore() == null
                         || source.getScore() == null
                         || source.getScore() >= options.getMinScore())
-                .limit(options.getMaxResults() != null ? options.getMaxResults() : Long.MAX_VALUE)
-                .toList());
+                .toList();
+        if (options.getReranker() == null) {
+            return Mono.just(limitSources(filtered));
+        }
+        return Mono.just(filtered);
     }
 
-    private Mono<List<RetrievedSource>> rerank(
-            String query, List<RetrievedSource> sources, Map<String, Object> metadata, Map<String, Object> context) {
+    private Mono<RerankOutcome> rerank(
+            GenerateTextRequest generationRequest,
+            String query,
+            List<RetrievedSource> sources,
+            Map<String, Object> metadata,
+            Map<String, Object> context) {
         if (options.getReranker() == null) {
-            return Mono.just(sources);
+            return Mono.just(new RerankOutcome(limitSources(sources), List.of()));
         }
+        checkCancellation(generationRequest);
         var request = RagSourceRerankRequest.builder()
                 .query(query)
                 .sources(sources)
@@ -122,21 +146,29 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
                 .context(context)
                 .build();
         return invokeLifecycleStart("rerank", query, metadata, context)
-                .then(options.getReranker().rerank(request))
+                .then(Mono.defer(() -> options.getReranker().rerank(request)))
+                .map(reranked -> limitSources(reranked != null ? reranked : List.of()))
                 .flatMap(reranked -> invokeLifecycleFinish("rerank", query, reranked.size(), null, metadata, context)
-                        .thenReturn(reranked))
-                .onErrorResume(error -> handleRerankError(query, sources, metadata, context, error));
+                        .thenReturn(new RerankOutcome(reranked, List.of())))
+                .onErrorResume(error -> handleRerankError(generationRequest, query, sources, metadata, context, error));
     }
 
-    private Mono<List<RetrievedSource>> handleRerankError(
+    private Mono<RerankOutcome> handleRerankError(
+            GenerateTextRequest generationRequest,
             String query,
             List<RetrievedSource> sources,
             Map<String, Object> metadata,
             Map<String, Object> context,
             Throwable error) {
+        if (isCancellation(generationRequest, error)) {
+            return Mono.error(error);
+        }
         return invokeError("rerank", query, error, metadata, context).then(Mono.defer(() -> {
             if (options.getRerankFailurePolicy() == RagFailurePolicy.USE_RETRIEVED_ORDER) {
-                return Mono.just(sources);
+                return Mono.just(new RerankOutcome(
+                        limitSources(sources),
+                        List.of(warning(
+                                "rag-rerank-fallback", "Reranking failed and retrieved source order was used."))));
             }
             return Mono.error(error);
         }));
@@ -146,20 +178,22 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
             GenerateTextRequest request,
             String query,
             List<RetrievedSource> sources,
+            List<GenerationWarning> warnings,
             Map<String, Object> metadata,
             Map<String, Object> context) {
         var packed = packSources(sources);
         return invokeLifecycleFinish("context", query, sources.size(), packed.length(), metadata, context)
                 .thenReturn(new PreparedRagRequest(
-                        injectContext(request, packed), publicSources(sources), List.of(), false, null));
+                        injectContext(request, packed), publicSources(sources), warnings, false, null));
     }
 
     private Mono<PreparedRagRequest> emptyContextPrepared(
             GenerateTextRequest request, List<GenerationWarning> warnings) {
         if (options.getEmptyContextPolicy() == RagEmptyContextPolicy.CONTINUE_WITHOUT_CONTEXT) {
-            return Mono.just(new PreparedRagRequest(request, List.of(), warnings, false, null));
+            return Mono.just(new PreparedRagRequest(copyRequest(request), List.of(), warnings, false, null));
         }
-        return Mono.just(new PreparedRagRequest(request, List.of(), warnings, true, options.getEmptyContextText()));
+        return Mono.just(
+                new PreparedRagRequest(copyRequest(request), List.of(), warnings, true, options.getEmptyContextText()));
     }
 
     private Mono<PreparedRagRequest> handleRetrievalError(
@@ -168,6 +202,9 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
             Map<String, Object> metadata,
             Map<String, Object> context,
             Throwable error) {
+        if (isCancellation(request, error)) {
+            return Mono.error(error);
+        }
         return invokeError("retrieval", query, error, metadata, context).then(Mono.defer(() -> {
             if (options.getRetrievalFailurePolicy() == RagFailurePolicy.USE_EMPTY_CONTEXT) {
                 return emptyContextPrepared(
@@ -177,7 +214,7 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
             }
             if (options.getRetrievalFailurePolicy() == RagFailurePolicy.CONTINUE_WITHOUT_CONTEXT) {
                 return Mono.just(new PreparedRagRequest(
-                        request,
+                        copyRequest(request),
                         List.of(),
                         List.of(warning(
                                 "rag-retrieval-fallback-continue",
@@ -190,20 +227,26 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
     }
 
     private GenerateTextRequest injectContext(GenerateTextRequest request, String packedContext) {
+        var copy = copyRequest(request);
         var placement = options.getPromptPlacement();
         if (placement == RagPromptPlacement.SYSTEM) {
-            request.setSystem(appendBlock(request.getSystem(), packedContext));
-            return request;
+            copy.setSystem(appendBlock(copy.getSystem(), packedContext));
+            return copy;
         }
         if (placement == RagPromptPlacement.NEW_USER_MESSAGE) {
-            var messages = new ArrayList<>(messages(request));
+            var messages = new ArrayList<>(messages(copy));
+            if (messages.isEmpty()
+                    && copy.getPrompt() != null
+                    && !copy.getPrompt().isBlank()) {
+                messages.add(ModelMessage.user(copy.getPrompt()));
+            }
             messages.add(ModelMessage.user(packedContext));
-            request.setPrompt(null);
-            request.setMessages(List.copyOf(messages));
-            return request;
+            copy.setPrompt(null);
+            copy.setMessages(List.copyOf(messages));
+            return copy;
         }
-        injectIntoLastUserMessage(request, packedContext);
-        return request;
+        injectIntoLastUserMessage(copy, packedContext);
+        return copy;
     }
 
     private void injectIntoLastUserMessage(GenerateTextRequest request, String packedContext) {
@@ -274,11 +317,31 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
             StreamTextResult delegate, List<SourceReference> sources, List<GenerationWarning> warnings) {
         var sourceParts =
                 Flux.fromIterable(sources).map(SourceReferences::toContentPart).map(TextStreamPart::source);
-        var fullStream = delegate.fullStream().switchOnFirst((signal, flux) -> {
-            if (signal.hasValue() && PartType.START.equals(signal.get().getType())) {
-                return Flux.concat(Mono.just(signal.get()), sourceParts, flux.skip(1));
+        var fullStream = Flux.defer(() -> {
+            var warningsAttached = new AtomicBoolean(false);
+            var stream = delegate.fullStream().switchOnFirst((signal, flux) -> {
+                if (signal.hasValue() && PartType.START.equals(signal.get().getType())) {
+                    return Flux.concat(Mono.just(signal.get()), sourceParts, flux.skip(1));
+                }
+                return Flux.concat(sourceParts, flux);
+            });
+            if (warnings == null || warnings.isEmpty()) {
+                return stream;
             }
-            return Flux.concat(sourceParts, flux);
+            return stream.map(part -> {
+                if (PartType.FINISH_STEP.equals(part.getType()) && warningsAttached.compareAndSet(false, true)) {
+                    return TextStreamPart.finishStep(
+                            part.getStepIndex(),
+                            part.getFinishReason(),
+                            part.getRawFinishReason(),
+                            part.getUsage(),
+                            mergeWarnings(part.getWarnings(), warnings),
+                            part.getRequest(),
+                            part.getResponse(),
+                            part.getProviderMetadata());
+                }
+                return part;
+            });
         });
         return new StreamTextResult(
                 fullStream,
@@ -367,11 +430,15 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
             return Mono.empty();
         }
         var event = event(stage, query, null, null, null, null, metadata, context);
-        return switch (stage) {
-            case "retrieval" -> options.getLifecycle().onRetrievalStart(event);
-            case "rerank" -> options.getLifecycle().onRerankStart(event);
-            default -> Mono.empty();
-        };
+        return Mono.defer(() -> {
+                    var result = switch (stage) {
+                        case "retrieval" -> options.getLifecycle().onRetrievalStart(event);
+                        case "rerank" -> options.getLifecycle().onRerankStart(event);
+                        default -> Mono.<Void>empty();
+                    };
+                    return result != null ? result : Mono.empty();
+                })
+                .onErrorResume(error -> Mono.empty());
     }
 
     private Mono<Void> invokeLifecycleFinish(
@@ -385,12 +452,16 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
             return Mono.empty();
         }
         var event = event(stage, query, sourceCount, contextCharacters, null, null, metadata, context);
-        return switch (stage) {
-            case "retrieval" -> options.getLifecycle().onRetrievalFinish(event);
-            case "rerank" -> options.getLifecycle().onRerankFinish(event);
-            case "context" -> options.getLifecycle().onContextPacked(event);
-            default -> Mono.empty();
-        };
+        return Mono.defer(() -> {
+                    var result = switch (stage) {
+                        case "retrieval" -> options.getLifecycle().onRetrievalFinish(event);
+                        case "rerank" -> options.getLifecycle().onRerankFinish(event);
+                        case "context" -> options.getLifecycle().onContextPacked(event);
+                        default -> Mono.<Void>empty();
+                    };
+                    return result != null ? result : Mono.empty();
+                })
+                .onErrorResume(error -> Mono.empty());
     }
 
     private Mono<Void> invokeError(
@@ -398,7 +469,12 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
         if (options.getLifecycle() == null) {
             return Mono.empty();
         }
-        return options.getLifecycle().onError(event(stage, query, null, null, null, error, metadata, context));
+        var event = event(stage, query, null, null, null, error, metadata, context);
+        return Mono.defer(() -> {
+                    var result = options.getLifecycle().onError(event);
+                    return result != null ? result : Mono.empty();
+                })
+                .onErrorResume(callbackError -> Mono.empty());
     }
 
     private RagLifecycleEvent event(
@@ -432,6 +508,12 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
     }
 
     private RagMiddlewareOptions withDefaults(RagMiddlewareOptions options) {
+        if (options.getMaxResults() != null && options.getMaxResults() < 0) {
+            throw new IllegalArgumentException("maxResults must not be negative");
+        }
+        if (options.getMaxContextCharacters() != null && options.getMaxContextCharacters() < 0) {
+            throw new IllegalArgumentException("maxContextCharacters must not be negative");
+        }
         var defaults = RagMiddlewareOptions.defaults(options.getRetriever());
         return defaults.toBuilder()
                 .reranker(options.getReranker())
@@ -469,6 +551,88 @@ public class RagLanguageModelMiddleware implements LanguageModelMiddleware {
                 .retrieverOptions(options.getRetrieverOptions())
                 .build();
     }
+
+    private List<RetrievedSource> limitSources(List<RetrievedSource> sources) {
+        if (options.getMaxResults() == null || sources.size() <= options.getMaxResults()) {
+            return sources;
+        }
+        return List.copyOf(sources.subList(0, options.getMaxResults()));
+    }
+
+    private List<GenerationWarning> mergeWarnings(List<GenerationWarning> existing, List<GenerationWarning> added) {
+        var merged = new ArrayList<GenerationWarning>();
+        if (existing != null) {
+            merged.addAll(existing);
+        }
+        if (added != null) {
+            merged.addAll(added);
+        }
+        return List.copyOf(merged);
+    }
+
+    private void checkCancellation(GenerateTextRequest request) {
+        if (request != null && request.getCancellationToken() != null) {
+            request.getCancellationToken().throwIfCancellationRequested();
+        }
+    }
+
+    private boolean isCancellation(GenerateTextRequest request, Throwable error) {
+        if (request != null
+                && request.getCancellationToken() != null
+                && request.getCancellationToken().isCancellationRequested()) {
+            return true;
+        }
+        var current = error;
+        while (current != null) {
+            if (current instanceof AiGenerationCancelledException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private GenerateTextRequest copyRequest(GenerateTextRequest source) {
+        if (source == null) {
+            return new GenerateTextRequest();
+        }
+        var copy = GenerateTextRequest.builder()
+                .system(source.getSystem())
+                .prompt(source.getPrompt())
+                .messages(source.getMessages())
+                .maxOutputTokens(source.getMaxOutputTokens())
+                .temperature(source.getTemperature())
+                .topP(source.getTopP())
+                .topK(source.getTopK())
+                .minP(source.getMinP())
+                .presencePenalty(source.getPresencePenalty())
+                .frequencyPenalty(source.getFrequencyPenalty())
+                .repetitionPenalty(source.getRepetitionPenalty())
+                .logprobs(source.getLogprobs())
+                .topLogprobs(source.getTopLogprobs())
+                .parallelToolCalls(source.getParallelToolCalls())
+                .stopSequences(source.getStopSequences())
+                .seed(source.getSeed())
+                .maxRetries(source.getMaxRetries())
+                .reasoning(source.getReasoning())
+                .headers(source.getHeaders())
+                .metadata(source.getMetadata())
+                .context(source.getContext())
+                .output(source.getOutput())
+                .tools(source.getTools())
+                .toolChoice(source.getToolChoice())
+                .stopWhen(source.getStopWhen())
+                .prepareStep(source.getPrepareStep())
+                .lifecycle(source.getLifecycle())
+                .toolCallRepair(source.getToolCallRepair())
+                .cancellationToken(source.getCancellationToken())
+                .timeouts(source.getTimeouts())
+                .build();
+        copy.setMiddleware(source.getMiddleware());
+        return copy;
+    }
+
+    private record RerankOutcome(List<RetrievedSource> sources, List<GenerationWarning> warnings) {}
 
     private record PreparedRagRequest(
             GenerateTextRequest request,

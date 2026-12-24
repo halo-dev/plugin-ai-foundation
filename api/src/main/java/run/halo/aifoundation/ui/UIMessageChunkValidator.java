@@ -41,13 +41,13 @@ public final class UIMessageChunkValidator {
                 validateToolIdentity(tool.type(), tool.toolCallId(), tool.toolName(), issues);
             case ToolInputDeltaChunk tool -> {
                 validateToolIdentityWithoutName(tool.type(), tool.toolCallId(), issues);
-                require(
-                        tool.type(),
-                        tool.toolCallId(),
-                        tool.inputTextDelta(),
-                        "chunk.tool.input-delta.required",
-                        "Tool input delta must not be blank",
-                        issues);
+                if (tool.inputTextDelta() == null || tool.inputTextDelta().isEmpty()) {
+                    issues.add(issue(
+                            tool.type(),
+                            tool.toolCallId(),
+                            "chunk.tool.input-delta.required",
+                            "Tool input delta must not be empty"));
+                }
             }
             case ToolInputAvailableChunk tool ->
                 validateToolIdentity(tool.type(), tool.toolCallId(), tool.toolName(), issues);
