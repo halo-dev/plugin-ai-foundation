@@ -4,6 +4,7 @@ import { fromDate, toCalendarDate } from '@internationalized/date'
 
 const UNKNOWN_TEXT = '未知'
 export type UsageTrendResolution = 'HOUR' | 'DAY'
+export const USAGE_FAILED_STATUS_VALUE = 'FAILED,TIMED_OUT,CANCELLED,ABANDONED'
 
 export function normalizeUsageTrendResolution(value: unknown): UsageTrendResolution {
   return value === 'HOUR' ? 'HOUR' : 'DAY'
@@ -11,7 +12,7 @@ export function normalizeUsageTrendResolution(value: unknown): UsageTrendResolut
 
 export const USAGE_STATUS_OPTIONS = [
   { label: '成功', value: 'SUCCEEDED' },
-  { label: '失败', value: 'FAILED' },
+  { label: '失败', value: USAGE_FAILED_STATUS_VALUE },
   { label: '超时', value: 'TIMED_OUT' },
   { label: '已取消', value: 'CANCELLED' },
   { label: '已废弃', value: 'ABANDONED' },
@@ -45,7 +46,14 @@ export const USAGE_OPERATION_OPTIONS = [
   { label: '图像生成', value: 'image.generateImage' },
 ] as const
 
-const STATUS_LABELS = toLabelMap(USAGE_STATUS_OPTIONS)
+const STATUS_LABELS: Record<string, string> = {
+  SUCCEEDED: '成功',
+  FAILED: '失败',
+  TIMED_OUT: '超时',
+  CANCELLED: '已取消',
+  ABANDONED: '已废弃',
+  IN_PROGRESS: '进行中',
+}
 const QUALITY_LABELS = toLabelMap(USAGE_QUALITY_OPTIONS)
 const OPERATION_LABELS = toLabelMap(USAGE_OPERATION_OPTIONS)
 

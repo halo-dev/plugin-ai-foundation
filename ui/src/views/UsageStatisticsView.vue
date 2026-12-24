@@ -11,6 +11,7 @@ import {
   useUsageHeatmapTrends,
   useUsageSummary,
 } from '@/composables/use-usage-statistics'
+import { USAGE_FAILED_STATUS_VALUE } from '@/utils/usage'
 import UsageCallTable from '@/views/components/usage/UsageCallTable.vue'
 import UsageFilterBar from '@/views/components/usage/UsageFilterBar.vue'
 import UsageHealthAlert from '@/views/components/usage/UsageHealthAlert.vue'
@@ -144,7 +145,7 @@ onBeforeUnmount(() => {
         <UsageKpiStrip
           v-else
           :summary="summaryQuery.data.value"
-          @filter-failed="filters.applyChange({ status: 'FAILED' })"
+          @filter-failed="filters.applyChange({ status: USAGE_FAILED_STATUS_VALUE })"
         />
       </div>
     </VCard>

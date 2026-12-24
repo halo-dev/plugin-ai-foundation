@@ -1,5 +1,6 @@
 package run.halo.aifoundation.source;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -174,7 +175,7 @@ public final class SourceReferences {
         if (score != null) {
             result.putIfAbsent(SCORE_KEY, score);
         }
-        return result.isEmpty() ? Map.of() : Map.copyOf(result);
+        return result.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(result));
     }
 
     private static String sourceType(String sourceType, String url) {
@@ -215,7 +216,7 @@ public final class SourceReferences {
         var result = new LinkedHashMap<>(metadata);
         result.remove(MEDIA_TYPE_KEY);
         result.remove(FILENAME_KEY);
-        return result.isEmpty() ? Map.of() : Map.copyOf(result);
+        return result.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(result));
     }
 
     private static String value(Object value) {
