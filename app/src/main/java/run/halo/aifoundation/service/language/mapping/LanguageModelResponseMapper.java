@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import run.halo.aifoundation.chat.FinishReason;
@@ -54,10 +55,10 @@ public final class LanguageModelResponseMapper {
             return FinishReason.UNKNOWN;
         }
         return switch (rawFinishReason.trim().toLowerCase()) {
-            case "stop" -> FinishReason.STOP;
-            case "length", "max_tokens" -> FinishReason.LENGTH;
-            case "content_filter", "safety" -> FinishReason.CONTENT_FILTER;
-            case "tool_calls", "tool-call" -> FinishReason.TOOL_CALLS;
+            case "stop", "end_turn", "stop_sequence" -> FinishReason.STOP;
+            case "length", "max_tokens", "max_output_tokens" -> FinishReason.LENGTH;
+            case "content_filter", "safety", "refusal" -> FinishReason.CONTENT_FILTER;
+            case "tool_calls", "tool-call", "tool_use" -> FinishReason.TOOL_CALLS;
             case "error" -> FinishReason.ERROR;
             default -> FinishReason.OTHER;
         };
@@ -69,6 +70,9 @@ public final class LanguageModelResponseMapper {
             return null;
         }
         var usage = metadata.getUsage();
+        if (usage instanceof EmptyUsage) {
+            return null;
+        }
         var input = usage.getPromptTokens();
         var output = usage.getCompletionTokens();
         var total = usage.getTotalTokens();

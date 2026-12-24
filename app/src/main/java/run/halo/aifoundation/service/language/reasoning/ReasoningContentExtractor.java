@@ -25,12 +25,22 @@ public final class ReasoningContentExtractor {
     }
 
     public Extraction extract(String text, Map<String, Object> metadata) {
+        return extract(text, metadata, false);
+    }
+
+    public Extraction extractStreamDelta(String text, Map<String, Object> metadata) {
+        return extract(text, metadata, true);
+    }
+
+    private Extraction extract(String text, Map<String, Object> metadata, boolean preserveWhitespace) {
         var safeText = text != null ? text : "";
         var tagged = extractTaggedReasoning(safeText);
-        var metadataReasoning = firstMetadataText(metadata);
-        var reasoningText = hasText(metadataReasoning) ? metadataReasoning : tagged.reasoningText();
+        var metadataReasoning = firstMetadataText(metadata, preserveWhitespace);
+        var hasMetadataReasoning = preserveWhitespace ? hasContent(metadataReasoning) : hasText(metadataReasoning);
+        var reasoningText = hasMetadataReasoning ? metadataReasoning : tagged.reasoningText();
+        var hasReasoningText = preserveWhitespace ? hasContent(reasoningText) : hasText(reasoningText);
         var providerMetadata = reasoningProviderMetadata(metadata);
-        var reasoning = hasText(reasoningText) || !providerMetadata.isEmpty()
+        var reasoning = hasReasoningText || !providerMetadata.isEmpty()
                 ? List.of(ReasoningPart.builder()
                         .text(reasoningText)
                         .signature(reasoningSignature(metadata))
@@ -56,18 +66,18 @@ public final class ReasoningContentExtractor {
     }
 
     @SuppressWarnings("unchecked")
-    private String firstMetadataText(Map<String, Object> metadata) {
+    private String firstMetadataText(Map<String, Object> metadata, boolean preserveWhitespace) {
         if (metadata == null || metadata.isEmpty()) {
             return null;
         }
         for (var key : REASONING_METADATA_KEYS) {
             var value = metadata.get(key);
-            if (value instanceof String text && hasText(text)) {
+            if (value instanceof String text && (preserveWhitespace ? hasContent(text) : hasText(text))) {
                 return text;
             }
             if (value instanceof Map<?, ?> map) {
-                var nested = firstMetadataText((Map<String, Object>) sanitize(map));
-                if (hasText(nested)) {
+                var nested = firstMetadataText((Map<String, Object>) sanitize(map), preserveWhitespace);
+                if (preserveWhitespace ? hasContent(nested) : hasText(nested)) {
                     return nested;
                 }
             }
@@ -122,6 +132,10 @@ public final class ReasoningContentExtractor {
         return value != null && !value.isBlank();
     }
 
+    private static boolean hasContent(String value) {
+        return value != null && !value.isEmpty();
+    }
+
     private record TaggedReasoning(String text, String reasoningText) {}
 
     public record Extraction(String text, List<ReasoningPart> reasoning) {
@@ -129,7 +143,7 @@ public final class ReasoningContentExtractor {
         public String reasoningText() {
             return reasoning.stream()
                     .map(ReasoningPart::getText)
-                    .filter(ReasoningContentExtractor::hasText)
+                    .filter(ReasoningContentExtractor::hasContent)
                     .reduce("", String::concat);
         }
     }

@@ -269,7 +269,7 @@ public final class LanguageModelStreamResultBuilder {
     private String reasoningText(List<ReasoningPart> reasoning) {
         return reasoning.stream()
                 .map(ReasoningPart::getText)
-                .filter(LanguageModelStreamResultBuilder::hasText)
+                .filter(LanguageModelStreamResultBuilder::hasContent)
                 .collect(Collectors.joining());
     }
 
@@ -340,7 +340,7 @@ public final class LanguageModelStreamResultBuilder {
             toolErrors.stream().map(GenerationContentPart::toolError).forEach(content::add);
             var reasoningText = reasoning.stream()
                     .map(ReasoningPart::getText)
-                    .filter(LanguageModelStreamResultBuilder::hasText)
+                    .filter(LanguageModelStreamResultBuilder::hasContent)
                     .collect(Collectors.joining());
             return GenerationStep.builder()
                     .stepIndex(stepIndex)

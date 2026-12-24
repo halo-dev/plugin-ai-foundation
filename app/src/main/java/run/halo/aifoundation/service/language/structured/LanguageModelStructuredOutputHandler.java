@@ -148,9 +148,9 @@ public final class LanguageModelStructuredOutputHandler {
                     if (!(value instanceof Map<?, ?> map)) {
                         throw validationError("Structured output validation failed: expected JSON object", "$");
                     }
-                    var sanitized = responseMapper.sanitizeValue(map);
-                    validateJsonValue(sanitized, output.getSchema(), "$");
-                    yield new StructuredOutput(sanitized, outputText);
+                    var copied = copyJsonValue(map);
+                    validateJsonValue(copied, output.getSchema(), "$");
+                    yield new StructuredOutput(copied, outputText);
                 }
                 case ARRAY -> {
                     var value = JSON_MAPPER.readValue(outputText, OBJECT_TYPE);
@@ -160,7 +160,7 @@ public final class LanguageModelStructuredOutputHandler {
                     for (var i = 0; i < list.size(); i++) {
                         validateJsonValue(list.get(i), output.getElementSchema(), "$[" + i + "]");
                     }
-                    yield new StructuredOutput(responseMapper.sanitizeValue(list), outputText);
+                    yield new StructuredOutput(copyJsonValue(list), outputText);
                 }
                 case CHOICE -> {
                     var choice = normalizeChoice(outputText);
@@ -403,7 +403,7 @@ public final class LanguageModelStructuredOutputHandler {
                 continue;
             }
             try {
-                validateJsonValue(value, (Map<String, Object>) responseMapper.sanitizeValue(alternativeSchema), path);
+                validateJsonValue(value, copyJsonSchema(alternativeSchema), path);
                 return;
             } catch (StructuredOutputValidationException ignored) {
                 // Try the next alternative before reporting the union failure.
@@ -413,7 +413,6 @@ public final class LanguageModelStructuredOutputHandler {
                 "Structured output validation failed: " + path + " does not match any allowed schema", path);
     }
 
-    @SuppressWarnings("unchecked")
     private void validateObjectValue(Object value, Map<String, Object> schema, String path) {
         if (!(value instanceof Map<?, ?> map)) {
             throw validationError("Structured output validation failed: " + path + " must be an object", path);
@@ -430,10 +429,7 @@ public final class LanguageModelStructuredOutputHandler {
                     continue;
                 }
                 if (entry.getValue() instanceof Map<?, ?> propertySchema) {
-                    validateJsonValue(
-                            map.get(key),
-                            (Map<String, Object>) responseMapper.sanitizeValue(propertySchema),
-                            path + "." + key);
+                    validateJsonValue(map.get(key), copyJsonSchema(propertySchema), path + "." + key);
                 }
             }
         }
@@ -449,7 +445,6 @@ public final class LanguageModelStructuredOutputHandler {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private void validateArrayValue(Object value, Map<String, Object> schema, String path) {
         if (!(value instanceof List<?> list)) {
             throw validationError("Structured output validation failed: " + path + " must be an array", path);
@@ -457,12 +452,39 @@ public final class LanguageModelStructuredOutputHandler {
         var items = schema.get("items");
         if (items instanceof Map<?, ?> itemSchema) {
             for (var i = 0; i < list.size(); i++) {
-                validateJsonValue(
-                        list.get(i),
-                        (Map<String, Object>) responseMapper.sanitizeValue(itemSchema),
-                        path + "[" + i + "]");
+                validateJsonValue(list.get(i), copyJsonSchema(itemSchema), path + "[" + i + "]");
             }
         }
+    }
+
+    private Map<String, Object> copyJsonSchema(Map<?, ?> schema) {
+        var copy = new LinkedHashMap<String, Object>();
+        schema.forEach((key, value) -> {
+            if (key != null) {
+                copy.put(key.toString(), copyJsonValue(value));
+            }
+        });
+        return copy;
+    }
+
+    private Object copyJsonValue(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            var copy = new LinkedHashMap<String, Object>();
+            map.forEach((key, nested) -> {
+                if (key != null) {
+                    copy.put(key.toString(), copyJsonValue(nested));
+                }
+            });
+            return copy;
+        }
+        if (value instanceof Collection<?> collection) {
+            var copy = new ArrayList<Object>(collection.size());
+            for (var item : collection) {
+                copy.add(copyJsonValue(item));
+            }
+            return copy;
+        }
+        return value;
     }
 
     private String outputText(OutputSpec output, String text) {
@@ -590,7 +612,7 @@ public final class LanguageModelStructuredOutputHandler {
             try {
                 var value = JSON_MAPPER.readValue(candidate, OBJECT_TYPE);
                 lastPartialJson = candidate;
-                return responseMapper.sanitizeValue(value);
+                return copyJsonValue(value);
             } catch (JacksonException ignored) {
                 return null;
             }
@@ -606,7 +628,7 @@ public final class LanguageModelStructuredOutputHandler {
             for (var i = emittedElements; i < elements.size(); i++) {
                 var value = elements.get(i);
                 validateJsonValue(value, output.getElementSchema(), "$[" + i + "]");
-                next.add(responseMapper.sanitizeValue(value));
+                next.add(copyJsonValue(value));
             }
             emittedElements = elements.size();
             return next;

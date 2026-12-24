@@ -371,7 +371,7 @@ public class ResponsesModel implements ChatModel, ProviderStreamingChatModel {
         var generation = new Generation(
                 output,
                 ChatGenerationMetadata.builder()
-                        .finishReason(finishReason(result.status()))
+                        .finishReason(finishReason(result))
                         .metadata(properties)
                         .build());
         var metadata = ChatResponseMetadata.builder()
@@ -439,8 +439,19 @@ public class ResponsesModel implements ChatModel, ProviderStreamingChatModel {
         }
     }
 
-    private String finishReason(String status) {
-        return "completed".equals(status) ? "stop" : status;
+    private String finishReason(ResponsesResult result) {
+        var status = result.status();
+        if ("completed".equals(status)) {
+            return "stop";
+        }
+        if ("incomplete".equals(status)
+                && result.providerMetadata() != null
+                && result.providerMetadata().get("incomplete_details") instanceof Map<?, ?> details
+                && details.get("reason") instanceof String reason
+                && !reason.isBlank()) {
+            return reason;
+        }
+        return status;
     }
 
     private void put(Map<String, Object> target, String key, Object value) {
