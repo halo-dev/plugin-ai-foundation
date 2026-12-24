@@ -490,6 +490,10 @@ public class AnthropicMessagesModel implements ChatModel, ProviderStreamingChatM
         return value != null && !value.isBlank();
     }
 
+    private static boolean hasNonEmpty(String value) {
+        return value != null && !value.isEmpty();
+    }
+
     private final class StreamState {
         private final String diagnosticId;
         private final Map<Integer, BlockState> blocks = new LinkedHashMap<>();
@@ -559,7 +563,7 @@ public class AnthropicMessagesModel implements ChatModel, ProviderStreamingChatM
                     ? block.path("thinking").asText("")
                     : block.path("text").asText("");
             state.value.append(initial);
-            if (!hasContent(initial)) {
+            if (!hasNonEmpty(initial)) {
                 return List.of();
             }
             return List.of(chatPart(

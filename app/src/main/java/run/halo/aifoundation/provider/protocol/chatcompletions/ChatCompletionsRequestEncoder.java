@@ -186,7 +186,25 @@ final class ChatCompletionsRequestEncoder {
     }
 
     private String audioFormat(String mimeType) {
-        return mimeType.contains(Values.MP3) ? Values.MP3 : Values.WAV;
+        if (!hasText(mimeType)) {
+            return Values.WAV;
+        }
+        var normalized = mimeType.toLowerCase(Locale.ROOT).trim();
+        var semicolon = normalized.indexOf(';');
+        if (semicolon >= 0) {
+            normalized = normalized.substring(0, semicolon).trim();
+        }
+        var slash = normalized.indexOf('/');
+        var subtype = slash >= 0 ? normalized.substring(slash + 1).trim() : normalized;
+        if (subtype.startsWith("x-")) {
+            subtype = subtype.substring(2);
+        }
+        return switch (subtype) {
+            case "mpeg", "mp3" -> Values.MP3;
+            case "wav", "wave", "vnd.wave" -> Values.WAV;
+            case "mp4", "m4a" -> "m4a";
+            default -> hasText(subtype) ? subtype : Values.WAV;
+        };
     }
 
     private Map<String, Object> assistantMessageBody(AssistantMessage message) {
