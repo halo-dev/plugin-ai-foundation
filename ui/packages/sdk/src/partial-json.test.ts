@@ -23,5 +23,21 @@ describe('partial JSON', () => {
   it('drops an incomplete object field until its value becomes available', () => {
     expect(fixJson('{"complete":1,"pending"')).toBe('{"complete":1}')
     expect(parsePartialJson('{"complete":1,"pending"')).toEqual({ complete: 1 })
+    expect(parsePartialJson('{"complete":1,"pending":-')).toEqual({ complete: 1 })
+  })
+
+  it('handles escaped characters inside object keys', () => {
+    expect(parsePartialJson('{"a\\"b":"val')).toEqual({ 'a"b': 'val' })
+    expect(parsePartialJson('{"a\\\\":"val')).toEqual({ 'a\\': 'val' })
+    expect(parsePartialJson('{"complete":1,"a\\"b')).toEqual({ complete: 1 })
+    expect(parsePartialJson('{"complete":1,"a\\')).toEqual({ complete: 1 })
+  })
+
+  it('rejects invalid trailing tokens after numbers and literals', () => {
+    expect(parsePartialJson('{"a":123abc')).toBeUndefined()
+    expect(parsePartialJson('{"a":truee')).toBeUndefined()
+    expect(parsePartialJson('{"a":tru}')).toBeUndefined()
+    expect(parsePartialJson('{"a":1..2')).toBeUndefined()
+    expect(parsePartialJson('{"a":1}garbage')).toBeUndefined()
   })
 })

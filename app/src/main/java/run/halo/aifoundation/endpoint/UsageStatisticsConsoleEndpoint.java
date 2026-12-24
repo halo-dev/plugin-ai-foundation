@@ -12,6 +12,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -226,7 +228,7 @@ public class UsageStatisticsConsoleEndpoint implements CustomEndpoint {
                     text(request, "modelName"),
                     text(request, "modelType"),
                     text(request, "operation"),
-                    enumValue(request, "status", UsageStatus.class),
+                    statuses(request),
                     enumValue(request, "usageQuality", UsageQuality.class),
                     resolution == null ? null : trendResolution(resolution),
                     timeZone(request));
@@ -254,8 +256,11 @@ public class UsageStatisticsConsoleEndpoint implements CustomEndpoint {
         for (var name : new String[] {
             "callerPlugin", "feature", "providerName", "modelName", "modelType", "operation", "status", "usageQuality"
         }) {
-            builder.parameter(
-                    parameterBuilder().name(name).in(ParameterIn.QUERY).implementation(String.class));
+            var parameter = parameterBuilder().name(name).in(ParameterIn.QUERY).implementation(String.class);
+            if ("status".equals(name)) {
+                parameter.description("Optional status filter; multiple values may be separated by commas.");
+            }
+            builder.parameter(parameter);
         }
         return builder;
     }
@@ -323,6 +328,26 @@ public class UsageStatisticsConsoleEndpoint implements CustomEndpoint {
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException("invalid " + name + ": " + value, error);
         }
+    }
+
+    private static List<UsageStatus> statuses(ServerRequest request) {
+        var value = text(request, "status");
+        if (value == null) {
+            return null;
+        }
+        var statuses = new LinkedHashSet<UsageStatus>();
+        for (var item : value.split(",", -1)) {
+            var status = item.trim();
+            if (status.isEmpty()) {
+                throw new IllegalArgumentException("invalid status: " + value);
+            }
+            try {
+                statuses.add(UsageStatus.valueOf(status.toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException error) {
+                throw new IllegalArgumentException("invalid status: " + item, error);
+            }
+        }
+        return List.copyOf(statuses);
     }
 
     private static UsageTrendResolution trendResolution(String value) {

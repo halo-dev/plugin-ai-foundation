@@ -63,6 +63,8 @@ public class DefaultModelSlotConsoleEndpoint implements CustomEndpoint {
 
     private Mono<ServerResponse> updateDefaultModelSlots(ServerRequest request) {
         return request.bodyToMono(DefaultModelSlots.class)
+                .switchIfEmpty(
+                        Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "request body is required")))
                 .flatMap(slots -> validateSlots(slots).then(Mono.defer(() -> defaultModelSlotStore.save(slots))))
                 .flatMap(saved -> ServerResponse.ok().bodyValue(saved));
     }

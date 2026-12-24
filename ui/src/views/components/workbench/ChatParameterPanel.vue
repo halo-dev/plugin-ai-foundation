@@ -6,9 +6,8 @@ import {
   type LanguageParameter,
 } from '@/utils/model-parameter-support'
 import type { OutputMode, ReasoningEffort, ReasoningMode } from '@/utils/model-test-workbench'
-import { VSwitch } from '@halo-dev/components'
+import { VAccordion, VAccordionItem, VSwitch } from '@halo-dev/components'
 import { computed } from 'vue'
-import RiArrowRightSLine from '~icons/ri/arrow-right-s-line'
 import RiFlaskLine from '~icons/ri/flask-line'
 
 const props = defineProps<{
@@ -141,41 +140,42 @@ function updateNumberField(key: NumberField, value: string) {
 
 <template>
   <div>
-    <p v-if="parameterError" role="alert" class=":uno: mb-3 text-xs text-red-600">
+    <p v-if="parameterError" role="alert" class=":uno: text-xs text-red-600 mb-3">
       {{ parameterError }}
     </p>
-    <details class=":uno: group border-b border-slate-200 last:border-b-0" open>
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        系统提示词
-      </summary>
+    <VAccordion
+      class=":uno: workbench-parameter-accordion"
+      type="multiple"
+      variant="plain"
+      chevron-position="left"
+      :default-value="['system-prompt', 'sampling']"
+    >
+    <VAccordionItem value="system-prompt">
+      <template #trigger>系统提示词</template>
       <div class=":uno: pb-3 pl-5">
         <textarea
           :value="systemPrompt"
           rows="4"
           placeholder="可选：设置 AI 的角色和行为规则..."
-          class=":uno: w-full text-slate-700 leading-relaxed outline-none transition-colors !border !border-slate-200 !rounded-md !border-solid !bg-white !px-3 !py-2 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+          class=":uno: text-slate-700 leading-relaxed outline-none w-full transition-colors !text-xs placeholder:text-slate-400 !px-3 !py-2 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
           @input="emit('update:systemPrompt', ($event.target as HTMLTextAreaElement).value)"
         />
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0" open>
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        <RiFlaskLine class=":uno: size-3.5" />
-        采样参数
-      </summary>
+    <VAccordionItem value="sampling">
+      <template #trigger>
+        <span class=":uno: flex gap-1.5 items-center">
+          <RiFlaskLine class=":uno: size-3.5" />
+          采样参数
+        </span>
+      </template>
       <div class=":uno: pb-3 pl-5 space-y-3">
         <div class=":uno: space-y-1">
           <div class=":uno: flex items-center justify-between">
             <label class=":uno: text-xs text-slate-600 font-medium">Temperature</label>
             <span
-              class=":uno: border border-slate-200 rounded-md bg-white text-xs text-slate-700 !px-1.5 !py-0.5"
+              class=":uno: text-xs text-slate-700 border border-slate-200 rounded-md bg-white !px-1.5 !py-0.5"
             >
               {{ temperature }}
             </span>
@@ -187,10 +187,10 @@ function updateNumberField(key: NumberField, value: string) {
             min="0"
             max="2"
             step="0.1"
-            class=":uno: h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-teal-600 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 disabled:cursor-not-allowed [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:border-2 [&::-webkit-slider-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-webkit-slider-thumb]:border-white [&::-moz-range-thumb]:rounded-full [&::-webkit-slider-thumb]:rounded-full [&::-moz-range-thumb]:bg-teal-700 [&::-webkit-slider-thumb]:bg-teal-700 disabled:opacity-50 [&::-moz-range-thumb]:shadow-[0_1px_4px_rgba(15,23,42,0.24)] [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(15,23,42,0.24)]"
+            class=":uno: appearance-none accent-primary rounded-full bg-slate-200 h-1.5 w-full cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-moz-range-thumb]:rounded-full [&::-webkit-slider-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary [&::-webkit-slider-thumb]:bg-primary disabled:opacity-50 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 disabled:cursor-not-allowed [&::-moz-range-thumb]:shadow-[var(--ui-shadow-sm)] [&::-webkit-slider-thumb]:shadow-[var(--ui-shadow-sm)]"
             @input="updateNumberField('temperature', ($event.target as HTMLInputElement).value)"
           />
-          <div class=":uno: flex justify-between text-[10px] text-slate-400">
+          <div class=":uno: text-[10px] text-slate-400 flex justify-between">
             <span>精确</span>
             <span>平衡</span>
             <span>创意</span>
@@ -201,7 +201,7 @@ function updateNumberField(key: NumberField, value: string) {
           <div class=":uno: flex items-center justify-between">
             <label class=":uno: text-xs text-slate-600 font-medium">Top P</label>
             <span
-              class=":uno: border border-slate-200 rounded-md bg-white text-xs text-slate-700 !px-1.5 !py-0.5"
+              class=":uno: text-xs text-slate-700 border border-slate-200 rounded-md bg-white !px-1.5 !py-0.5"
             >
               {{ topP }}
             </span>
@@ -213,7 +213,7 @@ function updateNumberField(key: NumberField, value: string) {
             min="0"
             max="1"
             step="0.05"
-            class=":uno: h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-200 accent-teal-600 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 disabled:cursor-not-allowed [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:border-2 [&::-webkit-slider-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-webkit-slider-thumb]:border-white [&::-moz-range-thumb]:rounded-full [&::-webkit-slider-thumb]:rounded-full [&::-moz-range-thumb]:bg-teal-700 [&::-webkit-slider-thumb]:bg-teal-700 disabled:opacity-50 [&::-moz-range-thumb]:shadow-[0_1px_4px_rgba(15,23,42,0.24)] [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(15,23,42,0.24)]"
+            class=":uno: appearance-none accent-primary rounded-full bg-slate-200 h-1.5 w-full cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-moz-range-thumb]:rounded-full [&::-webkit-slider-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary [&::-webkit-slider-thumb]:bg-primary disabled:opacity-50 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 disabled:cursor-not-allowed [&::-moz-range-thumb]:shadow-[var(--ui-shadow-sm)] [&::-webkit-slider-thumb]:shadow-[var(--ui-shadow-sm)]"
             @input="updateNumberField('topP', ($event.target as HTMLInputElement).value)"
           />
         </div>
@@ -228,13 +228,13 @@ function updateNumberField(key: NumberField, value: string) {
               :disabled="!supportsLanguageParameter(parameterProfile, 'maxOutputTokens')"
               min="1"
               step="1"
-              class=":uno: w-20 text-right text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 text-right outline-none w-20 !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="updateNumberField('maxTokens', ($event.target as HTMLInputElement).value)"
             />
           </div>
         </div>
 
-        <div class=":uno: grid grid-cols-2 gap-2">
+        <div class=":uno: gap-2 grid grid-cols-2">
           <div class=":uno: space-y-1">
             <label class=":uno: text-xs text-slate-600 font-medium">Seed</label>
             <input
@@ -243,7 +243,7 @@ function updateNumberField(key: NumberField, value: string) {
               :disabled="!supportsLanguageParameter(parameterProfile, 'seed')"
               step="1"
               placeholder="随机"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="updateNumberField('seed', ($event.target as HTMLInputElement).value)"
             />
           </div>
@@ -254,28 +254,23 @@ function updateNumberField(key: NumberField, value: string) {
               :value="maxRetries"
               min="0"
               step="1"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="updateNumberField('maxRetries', ($event.target as HTMLInputElement).value)"
             />
           </div>
         </div>
         <div
           v-if="maxRetries !== undefined"
-          class=":uno: rounded-md bg-slate-50 text-[10px] text-slate-500 !px-2 !py-1.5"
+          class=":uno: text-[10px] text-slate-500 rounded-md bg-slate-50 !px-2 !py-1.5"
         >
           仅作用于可重试的非流式 provider 调用，0 表示不重试
         </div>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        完整生成参数
-      </summary>
-      <div class=":uno: grid grid-cols-2 gap-2 pb-3 pl-5">
+    <VAccordionItem value="full-parameters">
+      <template #trigger>完整生成参数</template>
+      <div class=":uno: pb-3 pl-5 gap-2 grid grid-cols-2">
         <label
           v-for="field in [
             { key: 'topK', label: 'Top K', value: topK, step: 1, min: 0 },
@@ -308,20 +303,20 @@ function updateNumberField(key: NumberField, value: string) {
             :step="field.step"
             :min="'min' in field ? field.min : undefined"
             placeholder="默认"
-            class=":uno: mt-1 w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+            class=":uno: text-slate-700 mt-1 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
             @input="
               updateNumberField(field.key as NumberField, ($event.target as HTMLInputElement).value)
             "
           />
         </label>
 
-        <label class=":uno: col-span-2 text-xs text-slate-600">
+        <label class=":uno: text-xs text-slate-600 col-span-2">
           停止序列（每行一个）
           <textarea
             :value="stopSequencesText"
             :disabled="!supportsLanguageParameter(parameterProfile, 'stopSequences')"
             rows="3"
-            class=":uno: mt-1 w-full resize-none text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
+            class=":uno: text-slate-700 mt-1 outline-none w-full resize-none !text-xs !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
             @input="emit('update:stopSequencesText', ($event.target as HTMLTextAreaElement).value)"
           />
         </label>
@@ -331,7 +326,7 @@ function updateNumberField(key: NumberField, value: string) {
           <select
             :value="logprobs === undefined ? '' : String(logprobs)"
             :disabled="!supportsLanguageParameter(parameterProfile, 'logprobs')"
-            class=":uno: mt-1 select-workbench w-full"
+            class=":uno: select-workbench mt-1 w-full"
             @change="
               emit(
                 'update:logprobs',
@@ -351,7 +346,7 @@ function updateNumberField(key: NumberField, value: string) {
           并行工具调用
           <select
             :value="parallelToolCalls === undefined ? '' : String(parallelToolCalls)"
-            class=":uno: mt-1 select-workbench w-full"
+            class=":uno: select-workbench mt-1 w-full"
             @change="
               emit(
                 'update:parallelToolCalls',
@@ -377,15 +372,10 @@ function updateNumberField(key: NumberField, value: string) {
           </select>
         </label>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        推理控制
-      </summary>
+    <VAccordionItem value="reasoning">
+      <template #trigger>推理控制</template>
       <div class=":uno: pb-3 pl-5 space-y-3">
         <div class=":uno: space-y-1">
           <label class=":uno: text-xs text-slate-600 font-medium">模式</label>
@@ -452,15 +442,10 @@ function updateNumberField(key: NumberField, value: string) {
           </select>
         </div>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        结构化输出
-      </summary>
+    <VAccordionItem value="structured-output">
+      <template #trigger>结构化输出</template>
       <div class=":uno: pb-3 pl-5 space-y-3">
         <div class=":uno: space-y-1">
           <label class=":uno: text-xs text-slate-600 font-medium">输出格式</label>
@@ -488,7 +473,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="outputSchemaText"
               rows="6"
               :class="{ ':uno: !border-rose-300': outputError }"
-              class=":uno: w-full text-slate-700 leading-relaxed font-mono outline-none transition-colors !border !border-slate-200 !rounded-md !border-solid !bg-white !px-3 !py-2 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 leading-relaxed font-mono outline-none w-full transition-colors !text-xs placeholder:text-slate-400 !px-3 !py-2 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="emit('update:outputSchemaText', ($event.target as HTMLTextAreaElement).value)"
             />
             <div
@@ -507,7 +492,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="outputChoicesText"
               rows="4"
               :class="{ ':uno: !border-rose-300': outputError }"
-              class=":uno: w-full text-slate-700 leading-relaxed outline-none transition-colors !border !border-slate-200 !rounded-md !border-solid !bg-white !px-3 !py-2 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 leading-relaxed outline-none w-full transition-colors !text-xs placeholder:text-slate-400 !px-3 !py-2 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="
                 emit('update:outputChoicesText', ($event.target as HTMLTextAreaElement).value)
               "
@@ -521,17 +506,12 @@ function updateNumberField(key: NumberField, value: string) {
           </div>
         </template>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        工具测试
-      </summary>
+    <VAccordionItem value="tools">
+      <template #trigger>工具测试</template>
       <div class=":uno: pb-3 pl-5">
-        <div class=":uno: flex items-center gap-2">
+        <div class=":uno: flex gap-2 items-center">
           <VSwitch
             :model-value="testToolEnabled"
             :disabled="!testToolEnabled && parameterProfile?.constraints?.toolCalling === false"
@@ -539,7 +519,7 @@ function updateNumberField(key: NumberField, value: string) {
           />
           <span class=":uno: text-xs text-slate-700">启用测试工具</span>
         </div>
-        <div class=":uno: mt-2 flex items-center gap-2">
+        <div class=":uno: mt-2 flex gap-2 items-center">
           <VSwitch
             :model-value="testToolApprovalEnabled"
             :disabled="
@@ -555,7 +535,7 @@ function updateNumberField(key: NumberField, value: string) {
             工具执行需要审批
           </span>
         </div>
-        <div class=":uno: mt-2 flex items-center gap-2">
+        <div class=":uno: mt-2 flex gap-2 items-center">
           <VSwitch
             :model-value="externalTestToolEnabled"
             :disabled="
@@ -565,7 +545,7 @@ function updateNumberField(key: NumberField, value: string) {
           />
           <span class=":uno: text-xs text-slate-700">启用外部测试工具</span>
         </div>
-        <div class=":uno: mt-2 flex items-center gap-2">
+        <div class=":uno: mt-2 flex gap-2 items-center">
           <VSwitch
             :model-value="agentTestToolsEnabled"
             :disabled="
@@ -575,7 +555,7 @@ function updateNumberField(key: NumberField, value: string) {
           />
           <span class=":uno: text-xs text-slate-700">启用 Agent 工具测试</span>
         </div>
-        <div class=":uno: mt-2 flex items-center gap-2">
+        <div class=":uno: mt-2 flex gap-2 items-center">
           <VSwitch
             :model-value="toolInputStreamTestEnabled"
             :disabled="
@@ -585,7 +565,7 @@ function updateNumberField(key: NumberField, value: string) {
           />
           <span class=":uno: text-xs text-slate-700">启用流式工具入参诊断</span>
         </div>
-        <div class=":uno: mt-2 flex items-center gap-2">
+        <div class=":uno: mt-2 flex gap-2 items-center">
           <VSwitch
             :model-value="toolCallRepairEnabled"
             :disabled="
@@ -595,37 +575,33 @@ function updateNumberField(key: NumberField, value: string) {
           />
           <span class=":uno: text-xs text-slate-700">启用工具调用修复</span>
         </div>
-        <div class=":uno: mt-1 text-[10px] text-slate-400">
+        <div class=":uno: text-[10px] text-slate-400 mt-1">
           halo_test_info 可用于服务端工具测试；外部工具会注入
           halo_external_test_info；流式诊断会注入 halo_tool_input_stream_test；修复测试会注入
           halo_repair_test_info；前端自动工具会注入 get_current_page_context 和
           halo_agent_test_action，并由工作台前端自动回填工具结果。
         </div>
       </div>
-    </details>
+    </VAccordionItem>
 
-    <details class=":uno: group border-b border-slate-200 last:border-b-0">
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        Headers
-      </summary>
+    <VAccordionItem value="headers">
+      <template #trigger>Headers</template>
       <div class=":uno: pb-3 pl-5">
         <textarea
           :value="chatHeadersText"
           rows="4"
           :class="{ ':uno: !border-rose-300': chatHeadersError }"
-          class=":uno: w-full text-slate-700 leading-relaxed font-mono outline-none transition-colors !border !border-slate-200 !rounded-md !border-solid !bg-white !px-3 !py-2 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+          class=":uno: text-slate-700 leading-relaxed font-mono outline-none w-full transition-colors !text-xs placeholder:text-slate-400 !px-3 !py-2 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
           @input="emit('update:chatHeadersText', ($event.target as HTMLTextAreaElement).value)"
         />
         <div
-          class=":uno: mt-1 text-[10px]"
+          class=":uno: text-[10px] mt-1"
           :class="chatHeadersError ? ':uno: text-rose-500' : ':uno: text-slate-400'"
         >
           {{ chatHeadersError || '请求级 headers，当前 provider 不支持时会返回 warning 或错误' }}
         </div>
       </div>
-    </details>
+    </VAccordionItem>
+    </VAccordion>
   </div>
 </template>

@@ -7,7 +7,8 @@ import {
   formatTokens,
   usageOperationLabel,
   usageQualityLabel,
-  usageStatusTagTheme,
+  usageStatusColor,
+  usageStatusTagProps,
   usageStatusLabel,
   usageUnitKindLabel,
 } from '../usage'
@@ -28,7 +29,7 @@ describe('usage utils', () => {
     expect(formatCoverage(0)).toBe('0%')
   })
 
-  it('renders all statuses with labels and semantic tag themes', () => {
+  it('renders all statuses with labels and semantic colors', () => {
     const statuses = [
       'IN_PROGRESS',
       'SUCCEEDED',
@@ -39,8 +40,15 @@ describe('usage utils', () => {
     ] as const
     const labels = new Set(statuses.map((status) => usageStatusLabel(status)))
     expect(labels.size).toBe(statuses.length)
-    expect(usageStatusTagTheme('FAILED')).toBe('danger')
-    expect(usageStatusTagTheme('SUCCEEDED')).toBe('primary')
+    expect(usageStatusColor('FAILED')).toBe('danger')
+    expect(usageStatusColor('SUCCEEDED')).toBe('success')
+    expect(usageStatusColor('TIMED_OUT')).toBe('warning')
+    expect(usageStatusColor('UNKNOWN_VALUE')).toBe('neutral')
+    expect(usageStatusTagProps('FAILED')).toEqual({ color: 'danger' })
+    expect(usageStatusTagProps('SUCCEEDED')).toEqual({ color: 'primary' })
+    expect(usageStatusTagProps('TIMED_OUT')).toEqual({ color: 'neutral', variant: 'solid' })
+    expect(usageStatusTagProps('CANCELLED')).toEqual({ color: 'neutral' })
+    expect(usageStatusTagProps('UNKNOWN_VALUE')).toEqual({ color: 'neutral' })
     expect(usageStatusLabel('CANCELLED')).toBe('已取消')
     expect(usageStatusLabel('TIMED_OUT')).toBe('超时')
     expect(usageStatusLabel('ABANDONED')).toBe('已废弃')

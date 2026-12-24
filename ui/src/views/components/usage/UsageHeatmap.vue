@@ -72,7 +72,7 @@ watch(() => props.points, scrollToLatest)
 
 <template>
   <div class=":uno: px-4 py-3">
-    <div class=":uno: mb-3 flex flex-wrap items-center gap-2">
+    <div class=":uno: mb-3 flex flex-wrap gap-2 items-center">
       <h3 class=":uno: text-sm text-gray-950 font-semibold">用量热力图</h3>
       <span class=":uno: text-xs text-gray-400">最近一年的每日用量</span>
       <UsageSegmented
@@ -87,7 +87,7 @@ watch(() => props.points, scrollToLatest)
       />
     </div>
     <!-- The grid depends only on local dates: render all-gray until data arrives -->
-    <div ref="scroller" class=":uno: overflow-x-auto pb-1">
+    <div ref="scroller" class=":uno: pb-1 overflow-x-auto">
       <div class=":uno: usage-heat" role="img" aria-label="最近一年每日用量热力图">
         <span></span>
         <span
@@ -115,7 +115,7 @@ watch(() => props.points, scrollToLatest)
         ></i>
       </div>
       <div
-        class=":uno: usage-heat-legend :uno: mt-2 flex items-center justify-end gap-1 text-xs text-gray-400"
+        class=":uno: usage-heat-legend :uno: text-xs text-gray-400 mt-2 flex gap-1 items-center justify-end"
       >
         少
         <i v-for="level in 5" :key="level" class=":uno: usage-heat-cell" :class="`:uno: l${level - 1}`"></i>
@@ -128,6 +128,7 @@ watch(() => props.points, scrollToLatest)
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-heat {
   display: grid;
   grid-template-columns: auto repeat(53, minmax(0, 1fr));
@@ -140,7 +141,7 @@ watch(() => props.points, scrollToLatest)
 .usage-heat-month {
   font-size: 10px;
   line-height: 1;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   white-space: nowrap;
   align-self: end;
   padding-bottom: 2px;
@@ -148,7 +149,7 @@ watch(() => props.points, scrollToLatest)
 .usage-heat-weekday {
   font-size: 10px;
   line-height: 11px;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
   padding-right: 6px;
   white-space: nowrap;
   align-self: center;
@@ -165,25 +166,42 @@ watch(() => props.points, scrollToLatest)
   flex: none;
 }
 .usage-heat-cell.is-unknown {
-  background: repeating-linear-gradient(135deg, #f3f4f6 0 2px, #9ca3af 2px 3px);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--ui-color-surface-muted) 0 2px,
+    var(--ui-color-foreground-subtle) 2px 3px
+  );
 }
 .usage-heat-cell.is-partial {
   outline: 1px dashed currentColor;
   outline-offset: -1px;
 }
 .usage-heat-cell.l0 {
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
 }
 .usage-heat-cell.l1 {
-  background: color-mix(in srgb, #4CCBA0 22%, #f3f4f6);
+  background: color-mix(
+    in oklab,
+    var(--ui-color-primary) 22%,
+    var(--ui-color-surface-muted)
+  );
 }
 .usage-heat-cell.l2 {
-  background: color-mix(in srgb, #4CCBA0 45%, #f3f4f6);
+  background: color-mix(
+    in oklab,
+    var(--ui-color-primary) 45%,
+    var(--ui-color-surface-muted)
+  );
 }
 .usage-heat-cell.l3 {
-  background: color-mix(in srgb, #4CCBA0 70%, #f3f4f6);
+  background: color-mix(
+    in oklab,
+    var(--ui-color-primary) 70%,
+    var(--ui-color-surface-muted)
+  );
 }
 .usage-heat-cell.l4 {
-  background: #4CCBA0;
+  background: var(--ui-color-primary);
+}
 }
 </style>

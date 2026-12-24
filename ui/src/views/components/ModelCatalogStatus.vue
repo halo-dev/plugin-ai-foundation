@@ -12,8 +12,8 @@ defineEmits<{ refresh: [] }>()
 
 const isSyncing = computed(() => props.refreshing || props.status?.refreshing === true)
 
-const dotState = computed<'default' | 'success' | 'warning'>(() => {
-  if (!props.status?.available) return 'default'
+const dotColor = computed<'neutral' | 'success' | 'warning'>(() => {
+  if (!props.status?.available) return 'neutral'
   return props.status.stale || props.status.error ? 'warning' : 'success'
 })
 
@@ -40,10 +40,10 @@ const statusText = computed(() => {
 
 <template>
   <div
-    class=":uno: flex items-center justify-between gap-3 border-b border-gray-100 bg-white px-4 py-2"
+    class=":uno: px-4 py-2 border-b border-gray-100 bg-white flex gap-3 items-center justify-between"
   >
-    <div aria-live="polite" class=":uno: min-w-0 flex items-center gap-2 text-xs text-gray-500">
-      <VStatusDot :state="dotState" :animate="isSyncing" />
+    <div aria-live="polite" class=":uno: text-xs text-gray-500 flex gap-2 min-w-0 items-center">
+      <VStatusDot :color="dotColor" :animate="isSyncing" />
       <a
         href="https://models.dev"
         target="_blank"
@@ -52,7 +52,7 @@ const statusText = computed(() => {
         >models.dev</a
       >
       <span class=":uno: truncate">{{ statusText }}</span>
-      <span v-if="status?.error && !isSyncing" role="status" class=":uno: truncate text-orange-600">
+      <span v-if="status?.error && !isSyncing" role="status" class=":uno: text-orange-600 truncate">
         {{ status.error }}
       </span>
     </div>
@@ -60,12 +60,12 @@ const statusText = computed(() => {
       v-tooltip="'刷新 models.dev 能力目录（每 24 小时自动同步，不会修改已保存的模型）'"
       aria-label="刷新能力目录"
       size="sm"
-      ghost
-      circle
+      variant="ghost"
+      shape="circle"
       :disabled="disabled || isSyncing"
       @click="$emit('refresh')"
     >
-      <IconRefreshLine :class="{ ':uno: animate-spin': isSyncing }" />
+      <IconRefreshLine :class="{ ':uno: animate-ai-foundation-spin': isSyncing }" />
     </VButton>
   </div>
 </template>

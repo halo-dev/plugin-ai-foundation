@@ -45,9 +45,13 @@ import run.halo.aifoundation.chat.StreamTextResult;
 import run.halo.aifoundation.diagnostics.AiFoundationDiagnostics;
 import run.halo.aifoundation.exception.AiGenerationCancelledException;
 import run.halo.aifoundation.exception.AiGenerationTimeoutException;
+import run.halo.aifoundation.exception.InvalidMediaContentException;
+import run.halo.aifoundation.exception.MediaContentTooLargeException;
+import run.halo.aifoundation.exception.ProviderApiException;
 import run.halo.aifoundation.exception.StructuredOutputSchemaException;
 import run.halo.aifoundation.exception.StructuredOutputTerminationException;
 import run.halo.aifoundation.exception.StructuredOutputValidationException;
+import run.halo.aifoundation.exception.UnsupportedModelCapabilityException;
 import run.halo.aifoundation.extension.ModelParameterMappings;
 import run.halo.aifoundation.message.ModelMessage;
 import run.halo.aifoundation.message.ModelMessagePart;
@@ -292,8 +296,6 @@ public class LanguageModelImpl implements LanguageModel {
             try {
                 checkCancellation(request);
                 prompt = buildPrompt(request);
-                run.start();
-                run.stepStart(0, request, initialExecutionMessages(request), List.of(), resolvedStopCondition(request));
             } catch (RuntimeException e) {
                 return recordUsageFailure(e).then(run.error(e, 0, List.of())).thenMany(Flux.just(terminalErrorPart(e)));
             }
@@ -313,33 +315,85 @@ public class LanguageModelImpl implements LanguageModel {
                     })
                     .concatMap(response -> mapStreamResponse(request, run, response, streamState))
                     .concatWith(Flux.defer(() -> {
-                        if (streamState.finished.get()) {
+                        if (!streamState.finished.compareAndSet(false, true)) {
                             return Flux.empty();
                         }
-                        streamState.finished.set(true);
                         var finishReason = FinishReason.UNKNOWN;
                         var parts = new ArrayList<TextStreamPart>();
                         if (streamState.reasoningStarted.get()) {
+                            streamState.reasoningStarted.set(false);
                             parts.add(TextStreamPart.reasoningEnd(streamState.reasoningId));
                         }
                         if (streamState.textStarted.get()) {
+                            streamState.textStarted.set(false);
                             parts.add(TextStreamPart.textEnd(streamState.textId));
                         }
+                        var accumulatedText = streamState.text.toString();
+                        var accumulatedReasoning = streamState.reasoning.toString();
+                        var reasoningParts = reasoningParts(accumulatedReasoning, streamState.outputMetadata);
+                        var usage = streamState.usageResponse != null
+                                ? responseMapper.mapUsage(streamState.usageResponse)
+                                : null;
+                        var lastResponse = streamState.lastResponse;
+                        var responseWarnings = lastResponse != null
+                                ? responseMapper.mapWarnings(lastResponse)
+                                : List.<GenerationWarning>of();
+                        var warnings = mergeWarnings(
+                                mergeWarnings(responseWarnings, requestWarnings(request)),
+                                mergeWarnings(
+                                        run.warnings(),
+                                        reasoningReturnedWhileDisabledWarnings(request, reasoningParts)));
+                        var requestMetadata = lastResponse != null
+                                ? responseMapper.mapRequestMetadata(lastResponse)
+                                : GenerationRequestMetadata.builder()
+                                        .metadata(Map.of("providerType", providerType))
+                                        .build();
+                        var responseMetadata = lastResponse != null
+                                ? mapResponseMetadata(lastResponse, accumulatedText, reasoningParts, List.of())
+                                : sanitizeResponseMessages(GenerationResponseMetadata.builder()
+                                        .messages(messageMapper.responseMessages(
+                                                accumulatedText, reasoningParts, List.of()))
+                                        .metadata(Map.of("providerType", providerType))
+                                        .build());
+                        var providerMetadata = lastResponse != null
+                                ? responseMapper.mapMetadata(lastResponse)
+                                : Map.<String, Object>of();
                         var step = GenerationStep.builder()
                                 .stepIndex(0)
+                                .text(accumulatedText)
+                                .reasoningText(hasText(accumulatedReasoning) ? accumulatedReasoning : null)
+                                .reasoning(reasoningParts)
                                 .finishReason(finishReason)
-                                .warnings(run.warnings())
-                                .providerMetadata(Map.of())
+                                .usage(usage)
+                                .warnings(warnings)
+                                .request(requestMetadata)
+                                .response(responseMetadata)
+                                .providerMetadata(providerMetadata)
                                 .build();
+                        step.setResponseMessages(responseMessages(step.getResponse()));
                         var result = GenerateTextResult.builder()
+                                .text(accumulatedText)
+                                .reasoningText(hasText(accumulatedReasoning) ? accumulatedReasoning : null)
                                 .finishReason(finishReason)
-                                .warnings(run.warnings())
+                                .usage(usage)
+                                .totalUsage(usage)
+                                .warnings(warnings)
+                                .request(requestMetadata)
+                                .response(responseMetadata)
                                 .steps(List.of(step))
                                 .responseMessages(responseMessages(List.of(step)))
+                                .providerMetadata(providerMetadata)
                                 .build();
                         parts.add(TextStreamPart.finishStep(
-                                0, finishReason, null, null, run.warnings(), null, null, Map.of()));
-                        parts.add(TextStreamPart.finish(finishReason, null, null));
+                                0,
+                                finishReason,
+                                null,
+                                usage,
+                                warnings,
+                                requestMetadata,
+                                responseMetadata,
+                                providerMetadata));
+                        parts.add(TextStreamPart.finish(finishReason, null, usage));
                         return run.stepFinish(0, step, List.of(step))
                                 .then(run.finish(result))
                                 .thenMany(Flux.fromIterable(parts));
@@ -831,7 +885,7 @@ public class LanguageModelImpl implements LanguageModel {
         messages.add(accumulator.output(recordedToolCalls));
         messages.add(messageMapper.toolResponseMessage(recordedToolCalls, toolResults.results(), toolResults.errors()));
         executionMessages.addAll(nullSafe(generationStep.getResponseMessages()));
-        var nextLoop = loop.next(request, messages, executionMessages, stopWhen);
+        var nextLoop = loop.next(loop.request(), messages, executionMessages, stopWhen);
         return run.stepFinish(accumulator.stepIndex, generationStep, List.copyOf(completedSteps))
                 .thenMany(Flux.concat(Flux.fromIterable(parts), streamToolStep(nextLoop, accumulator.stepIndex + 1)));
     }
@@ -1293,19 +1347,16 @@ public class LanguageModelImpl implements LanguageModel {
 
     private List<org.springframework.ai.chat.messages.Message> buildMessages(GenerateTextRequest request) {
         var messages = new ArrayList<org.springframework.ai.chat.messages.Message>();
-        if (hasText(request.getSystem())) {
-            messages.add(new SystemMessage(request.getSystem().trim()));
-        }
-        var outputInstruction = structuredOutputHandler.instruction(
-                request.getOutput(), providerOptions.structuredOutputSupport() != StructuredOutputSupport.JSON_SCHEMA);
-        if (hasText(outputInstruction)) {
-            messages.add(new SystemMessage(outputInstruction));
+        var requestMessages = hasText(request.getPrompt()) ? List.<ModelMessage>of() : nullSafe(request.getMessages());
+        var leadingSystem = resolveLeadingSystem(request, requestMessages);
+        if (hasText(leadingSystem.text())) {
+            messages.add(new SystemMessage(leadingSystem.text()));
         }
         if (hasText(request.getPrompt())) {
             messages.add(new UserMessage(request.getPrompt().trim()));
         } else {
-            var suppressedToolCallIds = completedApprovalToolCallIds(request.getMessages());
-            request.getMessages().stream()
+            var suppressedToolCallIds = completedApprovalToolCallIds(requestMessages);
+            requestMessages.subList(leadingSystem.consumedMessageCount(), requestMessages.size()).stream()
                     .map(message -> providerMessage(message, suppressedToolCallIds))
                     .filter(Objects::nonNull)
                     .map(messageMapper::convert)
@@ -1445,7 +1496,7 @@ public class LanguageModelImpl implements LanguageModel {
         requestValidator.validateTools(stepRequest);
         parameterValidator.validate(stepRequest);
         List<ModelMessage> executionMessages = prepared.getMessages() != null
-                ? new ArrayList<>(prepared.getMessages())
+                ? initialExecutionMessages(stepRequest)
                 : new ArrayList<>(nullSafe(currentExecutionMessages));
         List<org.springframework.ai.chat.messages.Message> providerMessages =
                 prepared.getMessages() != null ? buildMessages(stepRequest) : new ArrayList<>(currentMessages);
@@ -1533,20 +1584,72 @@ public class LanguageModelImpl implements LanguageModel {
 
     private List<ModelMessage> initialExecutionMessages(GenerateTextRequest request) {
         var messages = new ArrayList<ModelMessage>();
-        if (hasText(request.getSystem())) {
-            messages.add(ModelMessage.system(request.getSystem().trim()));
-        }
-        var outputInstruction = structuredOutputHandler.instruction(
-                request.getOutput(), providerOptions.structuredOutputSupport() != StructuredOutputSupport.JSON_SCHEMA);
-        if (hasText(outputInstruction)) {
-            messages.add(ModelMessage.system(outputInstruction));
+        var requestMessages = hasText(request.getPrompt()) ? List.<ModelMessage>of() : nullSafe(request.getMessages());
+        var leadingSystem = resolveLeadingSystem(request, requestMessages);
+        if (leadingSystem.executionMessage() != null) {
+            messages.add(leadingSystem.executionMessage());
         }
         if (hasText(request.getPrompt())) {
             messages.add(ModelMessage.user(request.getPrompt().trim()));
-        } else if (request.getMessages() != null) {
-            messages.addAll(request.getMessages());
+        } else {
+            messages.addAll(requestMessages.subList(leadingSystem.consumedMessageCount(), requestMessages.size()));
         }
         return messages;
+    }
+
+    private LeadingSystemMessages resolveLeadingSystem(
+            GenerateTextRequest request, List<ModelMessage> requestMessages) {
+        var leadingSystemCount = leadingSystemMessageCount(requestMessages);
+        var segments = new ArrayList<String>();
+        var merged = false;
+        if (hasText(request.getSystem())) {
+            segments.add(request.getSystem().trim());
+            merged = true;
+        }
+        for (var index = 0; index < leadingSystemCount; index++) {
+            var text = systemMessageText(requestMessages.get(index));
+            if (hasText(text)) {
+                segments.add(text);
+            }
+        }
+        if (leadingSystemCount > 1) {
+            merged = true;
+        }
+        var outputInstruction = structuredOutputHandler.instruction(
+                request.getOutput(), providerOptions.structuredOutputSupport() != StructuredOutputSupport.JSON_SCHEMA);
+        if (hasText(outputInstruction) && segments.stream().noneMatch(segment -> segment.contains(outputInstruction))) {
+            segments.add(outputInstruction);
+            merged = true;
+        }
+        if (segments.isEmpty()) {
+            return new LeadingSystemMessages(null, null, leadingSystemCount);
+        }
+        var text = String.join("\n\n", segments);
+        var executionMessage =
+                !merged && leadingSystemCount == 1 ? requestMessages.getFirst() : ModelMessage.system(text);
+        return new LeadingSystemMessages(text, executionMessage, leadingSystemCount);
+    }
+
+    private int leadingSystemMessageCount(List<ModelMessage> messages) {
+        var count = 0;
+        while (count < messages.size()) {
+            var message = messages.get(count);
+            if (message == null || message.getRole() != ModelMessageRole.SYSTEM) {
+                break;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private String systemMessageText(ModelMessage message) {
+        if (message == null || message.getContent() == null) {
+            return "";
+        }
+        return message.getContent().stream()
+                .filter(part -> part != null && PartType.isText(part.getType()) && part.getText() != null)
+                .map(ModelMessagePart::getText)
+                .collect(Collectors.joining());
     }
 
     private void validateRequest(GenerateTextRequest request) {
@@ -1903,7 +2006,16 @@ public class LanguageModelImpl implements LanguageModel {
             var status = http.getStatusCode();
             return status == 408 || status == 429 || status >= 500;
         }
+        if (error instanceof ProviderApiException api && api.getStatusCode() > 0) {
+            var status = api.getStatusCode();
+            return status == 408 || status == 429 || status >= 500;
+        }
         return !(error instanceof IllegalArgumentException
+                || error instanceof NullPointerException
+                || error instanceof ClassCastException
+                || error instanceof UnsupportedModelCapabilityException
+                || error instanceof InvalidMediaContentException
+                || error instanceof MediaContentTooLargeException
                 || error instanceof AiGenerationCancelledException
                 || error instanceof AiGenerationTimeoutException
                 || error instanceof StructuredOutputSchemaException
@@ -2402,6 +2514,10 @@ public class LanguageModelImpl implements LanguageModel {
             ChatResponse response,
             SimpleStreamState state) {
         var parts = new ArrayList<TextStreamPart>();
+        state.lastResponse = response;
+        if (responseMapper.mapUsage(response) != null) {
+            state.usageResponse = response;
+        }
         var result = response.getResult();
         if (result != null) {
             mergeOutputMetadata(state.outputMetadata, outputMetadata(result.getOutput()));
@@ -2442,10 +2558,12 @@ public class LanguageModelImpl implements LanguageModel {
                 .forEach(parts::add);
 
         var rawFinishReason = responseMapper.extractFinishReason(response);
-        if (responseMapper.isFinish(rawFinishReason)) {
-            state.finished.set(true);
+        if (responseMapper.isFinish(rawFinishReason) && state.finished.compareAndSet(false, true)) {
             var finishReason = responseMapper.mapFinishReason(rawFinishReason);
             var usage = responseMapper.mapUsage(response);
+            if (usage == null && state.usageResponse != null) {
+                usage = responseMapper.mapUsage(state.usageResponse);
+            }
             var rawDiagnostic = responseMapper.sanitizedRawDiagnostic(response);
             if (!rawDiagnostic.isEmpty()) {
                 parts.add(TextStreamPart.raw(rawDiagnostic));
@@ -2487,8 +2605,7 @@ public class LanguageModelImpl implements LanguageModel {
                     .providerMetadata(responseMapper.mapMetadata(response))
                     .build();
             step.setResponseMessages(responseMessages(step.getResponse()));
-            run.stepFinish(0, step, List.of(step));
-            run.finish(GenerateTextResult.builder()
+            var generationResult = GenerateTextResult.builder()
                     .text(accumulatedText)
                     .reasoningText(hasText(accumulatedReasoning) ? accumulatedReasoning : null)
                     .finishReason(finishReason)
@@ -2501,8 +2618,11 @@ public class LanguageModelImpl implements LanguageModel {
                     .steps(List.of(step))
                     .responseMessages(responseMessages(List.of(step)))
                     .providerMetadata(step.getProviderMetadata())
-                    .build());
+                    .build();
             parts.add(TextStreamPart.finish(finishReason, rawFinishReason, usage));
+            return run.stepFinish(0, step, List.of(step))
+                    .then(run.finish(generationResult))
+                    .thenMany(Flux.fromIterable(parts));
         }
         return Flux.fromIterable(parts);
     }
@@ -2510,7 +2630,7 @@ public class LanguageModelImpl implements LanguageModel {
     private ReasoningContentExtractor.Extraction streamExtraction(ChatResponse response) {
         var result = response.getResult();
         var output = result != null ? result.getOutput() : null;
-        return reasoningExtractor.extract(responseMapper.extractText(response), outputMetadata(output));
+        return reasoningExtractor.extractStreamDelta(responseMapper.extractText(response), outputMetadata(output));
     }
 
     private String extractReasoning(ChatResponse response) {
@@ -2670,6 +2790,32 @@ public class LanguageModelImpl implements LanguageModel {
         }
     }
 
+    private void mergeToolCalls(List<AssistantMessage.ToolCall> target, List<AssistantMessage.ToolCall> incoming) {
+        if (incoming == null || incoming.isEmpty()) {
+            return;
+        }
+        for (var call : incoming) {
+            if (call == null) {
+                continue;
+            }
+            if (hasText(call.id())) {
+                var replaced = false;
+                for (var index = 0; index < target.size(); index++) {
+                    if (call.id().equals(target.get(index).id())) {
+                        target.set(index, call);
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced) {
+                    target.add(call);
+                }
+            } else {
+                target.add(call);
+            }
+        }
+    }
+
     private static final class SimpleStreamState {
         private final String textId = "txt_" + UUID.randomUUID().toString().replace("-", "");
         private final String reasoningId = "rsn_" + UUID.randomUUID().toString().replace("-", "");
@@ -2679,6 +2825,8 @@ public class LanguageModelImpl implements LanguageModel {
         private final StringBuilder text = new StringBuilder();
         private final StringBuilder reasoning = new StringBuilder();
         private final Map<String, Object> outputMetadata = new LinkedHashMap<>();
+        private ChatResponse lastResponse;
+        private ChatResponse usageResponse;
     }
 
     private final class StreamResponseAggregation {
@@ -2745,18 +2893,14 @@ public class LanguageModelImpl implements LanguageModel {
         private void appendReasoning(AssistantMessage output) {
             var metadata = outputMetadata(output);
             mergeOutputMetadata(outputMetadata, metadata);
-            var extraction = reasoningExtractor.extract("", metadata);
-            if (hasText(extraction.reasoningText())) {
+            var extraction = reasoningExtractor.extractStreamDelta("", metadata);
+            if (hasContent(extraction.reasoningText())) {
                 reasoning.append(extraction.reasoningText());
             }
         }
 
         private void replaceToolCalls(AssistantMessage output) {
-            if (output.getToolCalls() == null || output.getToolCalls().isEmpty()) {
-                return;
-            }
-            toolCalls.clear();
-            toolCalls.addAll(output.getToolCalls());
+            mergeToolCalls(toolCalls, output.getToolCalls());
         }
 
         private void rememberFinishReason(Generation result) {
@@ -2797,6 +2941,7 @@ public class LanguageModelImpl implements LanguageModel {
         private final ArrayList<AssistantMessage.ToolCall> toolCalls = new ArrayList<>();
         private final Map<Integer, StreamedToolInput> streamedToolInputs = new LinkedHashMap<>();
         private ChatResponse lastResponse;
+        private ChatResponse usageResponse;
         private String rawFinishReason;
         private boolean textStarted;
         private boolean reasoningStarted;
@@ -2836,6 +2981,9 @@ public class LanguageModelImpl implements LanguageModel {
                 return;
             }
             lastResponse = response;
+            if (responseMapper.mapUsage(response) != null) {
+                usageResponse = response;
+            }
             var result = response.getResult();
             if (result == null) {
                 return;
@@ -2848,15 +2996,12 @@ public class LanguageModelImpl implements LanguageModel {
                 if (output.getMetadata() != null) {
                     var metadata = outputMetadata(output);
                     mergeOutputMetadata(outputMetadata, metadata);
-                    var extraction = reasoningExtractor.extract("", metadata);
-                    if (hasText(extraction.reasoningText())) {
+                    var extraction = reasoningExtractor.extractStreamDelta("", metadata);
+                    if (hasContent(extraction.reasoningText())) {
                         reasoning.append(extraction.reasoningText());
                     }
                 }
-                if (output.getToolCalls() != null && !output.getToolCalls().isEmpty()) {
-                    toolCalls.clear();
-                    toolCalls.addAll(output.getToolCalls());
-                }
+                mergeToolCalls(toolCalls, output.getToolCalls());
             }
             if (result.getMetadata() != null && hasText(result.getMetadata().getFinishReason())) {
                 rawFinishReason = result.getMetadata().getFinishReason();
@@ -2880,7 +3025,8 @@ public class LanguageModelImpl implements LanguageModel {
         }
 
         LanguageModelUsage usage() {
-            return lastResponse != null ? responseMapper.mapUsage(lastResponse) : null;
+            var source = usageResponse != null ? usageResponse : lastResponse;
+            return source != null ? responseMapper.mapUsage(source) : null;
         }
 
         List<GenerationWarning> warnings() {
@@ -2930,6 +3076,8 @@ public class LanguageModelImpl implements LanguageModel {
             GenerationRequestMetadata request,
             GenerationResponseMetadata response,
             Map<String, Object> providerMetadata) {}
+
+    private record LeadingSystemMessages(String text, ModelMessage executionMessage, int consumedMessageCount) {}
 
     private record PreparedInvocation(
             GenerateTextRequest request,

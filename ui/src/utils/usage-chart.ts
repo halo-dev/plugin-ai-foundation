@@ -94,18 +94,19 @@ export function compactChartNumber(value: number) {
   return COMPACT_FORMATTER.format(value)
 }
 
-// Dimension breakdown palette (primary #4CCBA0); categories beyond Top N merge into a gray Other
+// Dimension breakdown palette derived from Halo design tokens. Categories beyond
+// Top N merge into the neutral Other color.
 const USAGE_CHART_PALETTE = [
-  '#4CCBA0',
-  '#0ea5e9',
-  '#10b981',
-  '#f59e0b',
-  '#ec4899',
-  '#8b5cf6',
-  '#64748b',
+  'var(--ui-color-primary)',
+  'var(--ui-color-info)',
+  'var(--ui-color-success)',
+  'var(--ui-color-warning)',
+  'var(--ui-color-danger)',
+  'var(--ui-color-neutral)',
+  'var(--ui-color-foreground-subtle)',
 ] as const
 
-export const USAGE_CHART_OTHER_COLOR = '#cbd5e1'
+export const USAGE_CHART_OTHER_COLOR = 'var(--ui-color-border-strong)'
 
 export const USAGE_CHART_TOP_N = USAGE_CHART_PALETTE.length
 

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -188,6 +189,7 @@ public final class LanguageModelMessageMapper {
         if (hasText(reasoningContent)) {
             properties.put("reasoningContent", reasoningContent);
         }
+        var mergedReasoningMetadata = new LinkedHashMap<String, Object>();
         message.getContent().stream()
                 .filter(part -> PartType.isReasoning(part.getType()))
                 .forEach(part -> {
@@ -196,10 +198,41 @@ public final class LanguageModelMessageMapper {
                     }
                     if (part.getProviderMetadata() != null
                             && !part.getProviderMetadata().isEmpty()) {
-                        properties.put("reasoningProviderMetadata", part.getProviderMetadata());
+                        mergeMetadataMap(mergedReasoningMetadata, part.getProviderMetadata());
                     }
                 });
+        if (!mergedReasoningMetadata.isEmpty()) {
+            properties.put("reasoningProviderMetadata", Map.copyOf(mergedReasoningMetadata));
+        }
         return properties.isEmpty() ? Map.of() : Map.copyOf(properties);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void mergeMetadataMap(Map<String, Object> target, Map<?, ?> source) {
+        source.forEach((rawKey, value) -> {
+            if (rawKey == null || value == null) {
+                return;
+            }
+            var key = rawKey.toString();
+            var existing = target.get(key);
+            if (existing instanceof Map<?, ?> existingMap && value instanceof Map<?, ?> incomingMap) {
+                var merged = new LinkedHashMap<String, Object>();
+                mergeMetadataMap(merged, existingMap);
+                mergeMetadataMap(merged, incomingMap);
+                target.put(key, Map.copyOf(merged));
+                return;
+            }
+            if ("reasoningBlocks".equals(key)
+                    && existing instanceof List<?> existingList
+                    && value instanceof List<?> incomingList) {
+                var merged = new ArrayList<Object>(existingList.size() + incomingList.size());
+                existingList.stream().filter(Objects::nonNull).forEach(merged::add);
+                incomingList.stream().filter(Objects::nonNull).forEach(merged::add);
+                target.put(key, List.copyOf(merged));
+                return;
+            }
+            target.put(key, value);
+        });
     }
 
     private ToolResponseMessage toolResponseMessage(ModelMessage message) {

@@ -2,6 +2,8 @@
 import { aiConsoleApiClient } from '@/api'
 import type { AiModel, AiProvider } from '@/api/generated'
 import { AiModelSpecDiscoveryConfidenceEnum, AiModelSpecDiscoverySourceEnum } from '@/api/generated'
+import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
+import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
 import { QK_MODELS } from '@/composables/use-models-fetch'
 import type { ModelFormState } from '@/types/form'
 import { Toast, VButton, VModal, VSpace } from '@halo-dev/components'
@@ -55,7 +57,9 @@ const { mutate, isPending } = useMutation({
   onSuccess: () => {
     Toast.success('模型创建成功')
     modal.value?.close()
-    queryClient.invalidateQueries({ queryKey: [QK_MODELS, providerName.value] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODELS] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
+    queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
   },
 })
 
@@ -83,7 +87,8 @@ function onSubmit(data: ModelFormState) {
     <template #footer>
       <VSpace>
         <VButton
-          type="secondary"
+          color="neutral"
+          variant="solid"
           :loading="isPending || form?.isSubmitting"
           @click="form?.submit()"
         >

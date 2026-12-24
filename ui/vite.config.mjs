@@ -1,4 +1,4 @@
-import { viteConfig } from '@halo-dev/ui-plugin-bundler-kit'
+import { viteConfig } from '@halo-dev/ui-plugin-bundler-kit/vite'
 import path from 'node:path'
 import UnoCSS from 'unocss/vite'
 import Icons from 'unplugin-icons/vite'
@@ -10,6 +10,7 @@ const OUT_DIR_DEV = '../app/build/resources/main/ui'
 export default viteConfig({
   manifestPath: MANIFEST_PATH,
   format: 'esm',
+  targetHaloVersion: '2.28.0',
   vite: ({ mode }) => {
     return {
       resolve: {

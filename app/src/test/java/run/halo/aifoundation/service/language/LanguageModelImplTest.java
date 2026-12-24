@@ -2475,6 +2475,220 @@ class LanguageModelImplTest {
     }
 
     @Test
+    void generateText_mergesSystemPromptAndStructuredOutputInstructionIntoSingleSystemMessage() {
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse("{\"name\":\"Halo\"}", "stop", 2, 4));
+        var model = new LanguageModelImpl(chatModel, "openailike");
+        var stepMessages = new AtomicReference<List<ModelMessage>>();
+
+        StepVerifier.create(model.generateText(GenerateTextRequest.builder()
+                        .system("  You are a strict JSON extractor.  ")
+                        .prompt("Extract project")
+                        .output(OutputSpec.object(Map.of(
+                                "type", "object",
+                                "properties", Map.of("name", Map.of("type", "string")),
+                                "required", List.of("name"))))
+                        .lifecycle(new GenerationLifecycle() {
+                            @Override
+                            public Mono<Void> onStepStart(GenerationStepStartEvent event) {
+                                stepMessages.set(event.getMessages());
+                                return Mono.empty();
+                            }
+                        })
+                        .build()))
+                .assertNext(result -> assertThat(result.getOutput()).isEqualTo(Map.of("name", "Halo")))
+                .verifyComplete();
+
+        var promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(promptCaptor.capture());
+        var instructions = promptCaptor.getValue().getInstructions();
+        assertThat(instructions)
+                .extracting(message -> message.getMessageType().getValue())
+                .containsExactly("system", "user");
+        var systemText = instructions.getFirst().getText();
+        assertThat(systemText)
+                .startsWith("You are a strict JSON extractor.\n\nReturn only the requested structured output.")
+                .contains("Return a JSON object that matches this JSON Schema:");
+        assertThat(stepMessages.get())
+                .extracting(ModelMessage::getRole)
+                .containsExactly(ModelMessageRole.SYSTEM, ModelMessageRole.USER);
+        assertThat(stepMessages.get().getFirst().getContent())
+                .singleElement()
+                .extracting(ModelMessagePart::getText)
+                .isEqualTo(systemText);
+    }
+
+    @Test
+    void streamText_mergesSystemPromptAndStructuredOutputInstructionIntoSingleSystemMessage() {
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.stream(any(Prompt.class)))
+                .thenReturn(Flux.just(chatResponse("{\"name\":\"Halo\"}", "stop", 2, 4)));
+        var model = new LanguageModelImpl(chatModel, "openailike");
+        var stepMessages = new AtomicReference<List<ModelMessage>>();
+
+        var streamResult = model.streamText(GenerateTextRequest.builder()
+                .system("You are a strict JSON extractor.")
+                .prompt("Extract project")
+                .output(OutputSpec.object(Map.of(
+                        "type", "object",
+                        "properties", Map.of("name", Map.of("type", "string")),
+                        "required", List.of("name"))))
+                .lifecycle(new GenerationLifecycle() {
+                    @Override
+                    public Mono<Void> onStepStart(GenerationStepStartEvent event) {
+                        stepMessages.set(event.getMessages());
+                        return Mono.empty();
+                    }
+                })
+                .build());
+
+        StepVerifier.create(streamResult.output())
+                .expectNext(Map.of("name", "Halo"))
+                .verifyComplete();
+
+        var promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).stream(promptCaptor.capture());
+        var instructions = promptCaptor.getValue().getInstructions();
+        assertThat(instructions)
+                .extracting(message -> message.getMessageType().getValue())
+                .containsExactly("system", "user");
+        var systemText = instructions.getFirst().getText();
+        assertThat(systemText)
+                .startsWith("You are a strict JSON extractor.\n\nReturn only the requested structured output.");
+        assertThat(stepMessages.get())
+                .extracting(ModelMessage::getRole)
+                .containsExactly(ModelMessageRole.SYSTEM, ModelMessageRole.USER);
+        assertThat(stepMessages.get().getFirst().getContent())
+                .singleElement()
+                .extracting(ModelMessagePart::getText)
+                .isEqualTo(systemText);
+    }
+
+    @Test
+    void generateText_mergesLeadingSystemMessagesWithTopLevelSystemAndStructuredOutput() {
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse("{\"name\":\"Halo\"}", "stop", 2, 4));
+        var model = new LanguageModelImpl(chatModel, "openailike");
+        var stepMessages = new AtomicReference<List<ModelMessage>>();
+
+        StepVerifier.create(model.generateText(GenerateTextRequest.builder()
+                        .system("Top system instruction.")
+                        .messages(List.of(
+                                ModelMessage.system("Conversation rule 1."),
+                                ModelMessage.system("Conversation rule 2."),
+                                ModelMessage.user("Extract project")))
+                        .output(OutputSpec.object(Map.of(
+                                "type", "object",
+                                "properties", Map.of("name", Map.of("type", "string")),
+                                "required", List.of("name"))))
+                        .lifecycle(new GenerationLifecycle() {
+                            @Override
+                            public Mono<Void> onStepStart(GenerationStepStartEvent event) {
+                                stepMessages.set(event.getMessages());
+                                return Mono.empty();
+                            }
+                        })
+                        .build()))
+                .assertNext(result -> assertThat(result.getOutput()).isEqualTo(Map.of("name", "Halo")))
+                .verifyComplete();
+
+        var promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(promptCaptor.capture());
+        var instructions = promptCaptor.getValue().getInstructions();
+        assertThat(instructions)
+                .extracting(message -> message.getMessageType().getValue())
+                .containsExactly("system", "user");
+        var systemText = instructions.getFirst().getText();
+        assertThat(systemText)
+                .startsWith("Top system instruction.\n\nConversation rule 1.\n\nConversation rule 2."
+                        + "\n\nReturn only the requested structured output.");
+        assertThat(stepMessages.get())
+                .extracting(ModelMessage::getRole)
+                .containsExactly(ModelMessageRole.SYSTEM, ModelMessageRole.USER);
+        assertThat(stepMessages.get().getFirst().getContent())
+                .singleElement()
+                .extracting(ModelMessagePart::getText)
+                .isEqualTo(systemText);
+    }
+
+    @Test
+    void generateText_prepareStepDoesNotDuplicateStructuredOutputInstructionOrSystemMessages() {
+        var chatModel = mock(ChatModel.class);
+        when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse("{\"name\":\"Halo\"}", "stop", 2, 4));
+        var model = new LanguageModelImpl(chatModel, "openailike");
+        var output = OutputSpec.object(Map.of(
+                "type", "object",
+                "properties", Map.of("name", Map.of("type", "string")),
+                "required", List.of("name")));
+
+        StepVerifier.create(model.generateText(GenerateTextRequest.builder()
+                        .system("You are a strict JSON extractor.")
+                        .prompt("Extract project")
+                        .output(output)
+                        .prepareStep(context -> {
+                            var updated = new ArrayList<>(context.getMessages());
+                            updated.add(ModelMessage.user("Double check field names."));
+                            return PreparedStep.builder().messages(updated).build();
+                        })
+                        .build()))
+                .assertNext(result -> assertThat(result.getOutput()).isEqualTo(Map.of("name", "Halo")))
+                .verifyComplete();
+
+        var promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(promptCaptor.capture());
+        var instructions = promptCaptor.getValue().getInstructions();
+        assertThat(instructions)
+                .extracting(message -> message.getMessageType().getValue())
+                .containsExactly("system", "user", "user");
+        var systemText = instructions.getFirst().getText();
+        var marker = "Return only the requested structured output.";
+        assertThat(systemText).startsWith("You are a strict JSON extractor.\n\n" + marker);
+        assertThat(systemText.indexOf(marker)).isEqualTo(systemText.lastIndexOf(marker));
+
+        var replacedChatModel = mock(ChatModel.class);
+        when(replacedChatModel.call(any(Prompt.class))).thenReturn(chatResponse("{\"name\":\"Halo\"}", "stop", 2, 4));
+        var replacedModel = new LanguageModelImpl(replacedChatModel, "openailike");
+        var replacedStepMessages = new AtomicReference<List<ModelMessage>>();
+
+        StepVerifier.create(replacedModel.generateText(GenerateTextRequest.builder()
+                        .system("Original system.")
+                        .prompt("Extract project")
+                        .output(output)
+                        .prepareStep(context -> PreparedStep.builder()
+                                .messages(List.of(
+                                        ModelMessage.system("Final formatter."), ModelMessage.user("Format now.")))
+                                .build())
+                        .lifecycle(new GenerationLifecycle() {
+                            @Override
+                            public Mono<Void> onStepStart(GenerationStepStartEvent event) {
+                                replacedStepMessages.set(event.getMessages());
+                                return Mono.empty();
+                            }
+                        })
+                        .build()))
+                .assertNext(result -> assertThat(result.getOutput()).isEqualTo(Map.of("name", "Halo")))
+                .verifyComplete();
+
+        var replacedCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(replacedChatModel).call(replacedCaptor.capture());
+        var replacedInstructions = replacedCaptor.getValue().getInstructions();
+        assertThat(replacedInstructions)
+                .extracting(message -> message.getMessageType().getValue())
+                .containsExactly("system", "user");
+        var replacedSystemText = replacedInstructions.getFirst().getText();
+        assertThat(replacedSystemText)
+                .startsWith("Final formatter.\n\n" + marker)
+                .doesNotContain("Original system.");
+        assertThat(replacedStepMessages.get())
+                .extracting(ModelMessage::getRole)
+                .containsExactly(ModelMessageRole.SYSTEM, ModelMessageRole.USER);
+        assertThat(replacedStepMessages.get().getFirst().getContent())
+                .singleElement()
+                .extracting(ModelMessagePart::getText)
+                .isEqualTo(replacedSystemText);
+    }
+
+    @Test
     void generateText_warnsWhenStrictToolSchemaIsDowngraded() {
         var chatModel = mock(ChatModel.class);
         when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse("Done", "stop", 2, 4));

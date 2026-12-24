@@ -8,6 +8,8 @@ type State =
   | 'number'
   | 'object-start'
   | 'object-key'
+  | 'key-escape'
+  | 'key-unicode'
   | 'object-after-key'
   | 'object-before-value'
   | 'object-after-value'
@@ -15,6 +17,8 @@ type State =
   | 'array-start'
   | 'array-after-value'
   | 'array-after-comma'
+
+type NumberPhase = 'sign' | 'zero' | 'int' | 'dot' | 'frac' | 'exp' | 'exp-sign' | 'exp-digits'
 
 const JSON_LITERALS = ['true', 'false', 'null'] as const
 
@@ -24,106 +28,163 @@ export function fixJson(input: string): string {
   let lastValidIndex = -1
   let literalStart = -1
   let unicodeDigits = 0
+  let numberPhase: NumberPhase = 'sign'
 
-  const beginValue = (character: string, index: number, after: State) => {
+  const beginValue = (character: string, index: number, after: State): boolean => {
     if (character === '"') {
       lastValidIndex = index
       stack.pop()
       stack.push(after, 'string')
-    } else if ('ftn'.includes(character)) {
+      return true
+    }
+    if ('ftn'.includes(character)) {
       lastValidIndex = index
       literalStart = index
       stack.pop()
       stack.push(after, 'literal')
-    } else if (character === '-' || isDigit(character)) {
-      if (isDigit(character)) lastValidIndex = index
+      return true
+    }
+    if (character === '-') {
+      numberPhase = 'sign'
       stack.pop()
       stack.push(after, 'number')
-    } else if (character === '{') {
+      return true
+    }
+    if (isDigit(character)) {
+      numberPhase = character === '0' ? 'zero' : 'int'
+      lastValidIndex = index
+      stack.pop()
+      stack.push(after, 'number')
+      return true
+    }
+    if (character === '{') {
       lastValidIndex = index
       stack.pop()
       stack.push(after, 'object-start')
-    } else if (character === '[') {
+      return true
+    }
+    if (character === '[') {
       lastValidIndex = index
       stack.pop()
       stack.push(after, 'array-start')
+      return true
     }
+    return false
   }
 
-  const afterObjectValue = (character: string, index: number) => {
-    if (character === ',') {
-      stack.pop()
-      stack.push('object-after-comma')
-    } else if (character === '}') {
-      lastValidIndex = index
-      stack.pop()
+  const handleAfterValue = (character: string, index: number): boolean => {
+    const parent = stack[stack.length - 1]
+    if (isWhitespace(character)) {
+      return true
     }
+    if (parent === 'object-after-value') {
+      if (character === ',') {
+        stack.pop()
+        stack.push('object-after-comma')
+        return true
+      }
+      if (character === '}') {
+        lastValidIndex = index
+        stack.pop()
+        return true
+      }
+      return false
+    }
+    if (parent === 'array-after-value') {
+      if (character === ',') {
+        stack.pop()
+        stack.push('array-after-comma')
+        return true
+      }
+      if (character === ']') {
+        lastValidIndex = index
+        stack.pop()
+        return true
+      }
+      return false
+    }
+    return false
   }
 
-  const afterArrayValue = (character: string, index: number) => {
-    if (character === ',') {
-      stack.pop()
-      stack.push('array-after-comma')
-    } else if (character === ']') {
-      lastValidIndex = index
-      stack.pop()
-    }
-  }
+  const isValueDelimiter = (character: string): boolean =>
+    isWhitespace(character) || character === ',' || character === '}' || character === ']'
 
   for (let index = 0; index < input.length; index++) {
     const character = input[index]!
     const state = stack[stack.length - 1]
     switch (state) {
       case 'root':
-        beginValue(character, index, 'done')
+        if (isWhitespace(character)) break
+        if (!beginValue(character, index, 'done')) return input
+        break
+      case 'done':
+        if (!isWhitespace(character)) return input
         break
       case 'object-start':
       case 'object-after-comma':
+        if (isWhitespace(character)) break
         if (character === '"') {
           stack.pop()
           stack.push('object-key')
         } else if (state === 'object-start' && character === '}') {
           lastValidIndex = index
           stack.pop()
+        } else {
+          return input
         }
         break
       case 'object-key':
         if (character === '"') {
           stack.pop()
           stack.push('object-after-key')
+        } else if (character === '\\') {
+          stack.push('key-escape')
+        }
+        break
+      case 'key-escape':
+        stack.pop()
+        if (character === 'u') {
+          unicodeDigits = 0
+          stack.push('key-unicode')
+        }
+        break
+      case 'key-unicode':
+        if (!isHexDigit(character)) return input
+        if (++unicodeDigits === 4) {
+          stack.pop()
         }
         break
       case 'object-after-key':
+        if (isWhitespace(character)) break
         if (character === ':') {
           stack.pop()
           stack.push('object-before-value')
+        } else {
+          return input
         }
         break
       case 'object-before-value':
-        beginValue(character, index, 'object-after-value')
+        if (isWhitespace(character)) break
+        if (!beginValue(character, index, 'object-after-value')) return input
         break
       case 'object-after-value':
-        afterObjectValue(character, index)
+        if (!handleAfterValue(character, index)) return input
         break
       case 'array-start':
+        if (isWhitespace(character)) break
         if (character === ']') {
           lastValidIndex = index
           stack.pop()
-        } else if (!isWhitespace(character)) {
-          beginValue(character, index, 'array-after-value')
+        } else if (!beginValue(character, index, 'array-after-value')) {
+          return input
         }
         break
       case 'array-after-value':
-        if (character === ',' || character === ']') {
-          afterArrayValue(character, index)
-        } else if (!isWhitespace(character)) {
-          lastValidIndex = index
-        }
+        if (!handleAfterValue(character, index)) return input
         break
       case 'array-after-comma':
-        if (!isWhitespace(character)) {
-          beginValue(character, index, 'array-after-value')
-        }
+        if (isWhitespace(character)) break
+        if (!beginValue(character, index, 'array-after-value')) return input
         break
       case 'string':
         if (character === '"') {
@@ -145,21 +206,86 @@ export function fixJson(input: string): string {
         }
         break
       case 'unicode':
-        if (isHexDigit(character) && ++unicodeDigits === 4) {
+        if (!isHexDigit(character)) return input
+        if (++unicodeDigits === 4) {
           stack.pop()
           lastValidIndex = index
         }
         break
       case 'number':
-        if (isDigit(character)) {
-          lastValidIndex = index
-        } else if (!['e', 'E', '-', '+', '.'].includes(character)) {
-          stack.pop()
-          const parent = stack[stack.length - 1]
-          if (parent === 'object-after-value') {
-            afterObjectValue(character, index)
-          } else if (parent === 'array-after-value') {
-            afterArrayValue(character, index)
+        if (numberPhase === 'sign') {
+          if (isDigit(character)) {
+            numberPhase = character === '0' ? 'zero' : 'int'
+            lastValidIndex = index
+          } else {
+            return input
+          }
+        } else if (numberPhase === 'zero') {
+          if (character === '.') {
+            numberPhase = 'dot'
+          } else if (character === 'e' || character === 'E') {
+            numberPhase = 'exp'
+          } else if (isValueDelimiter(character)) {
+            stack.pop()
+            if (!handleAfterValue(character, index)) return input
+          } else {
+            return input
+          }
+        } else if (numberPhase === 'int') {
+          if (isDigit(character)) {
+            lastValidIndex = index
+          } else if (character === '.') {
+            numberPhase = 'dot'
+          } else if (character === 'e' || character === 'E') {
+            numberPhase = 'exp'
+          } else if (isValueDelimiter(character)) {
+            stack.pop()
+            if (!handleAfterValue(character, index)) return input
+          } else {
+            return input
+          }
+        } else if (numberPhase === 'dot') {
+          if (isDigit(character)) {
+            numberPhase = 'frac'
+            lastValidIndex = index
+          } else {
+            return input
+          }
+        } else if (numberPhase === 'frac') {
+          if (isDigit(character)) {
+            lastValidIndex = index
+          } else if (character === 'e' || character === 'E') {
+            numberPhase = 'exp'
+          } else if (isValueDelimiter(character)) {
+            stack.pop()
+            if (!handleAfterValue(character, index)) return input
+          } else {
+            return input
+          }
+        } else if (numberPhase === 'exp') {
+          if (character === '+' || character === '-') {
+            numberPhase = 'exp-sign'
+          } else if (isDigit(character)) {
+            numberPhase = 'exp-digits'
+            lastValidIndex = index
+          } else {
+            return input
+          }
+        } else if (numberPhase === 'exp-sign') {
+          if (isDigit(character)) {
+            numberPhase = 'exp-digits'
+            lastValidIndex = index
+          } else {
+            return input
+          }
+        } else {
+          if (isDigit(character)) {
+            lastValidIndex = index
+          } else if (isValueDelimiter(character)) {
+            stack.pop()
+            if (!handleAfterValue(character, index)) return input
+          } else {
+            return input
           }
         }
         break
@@ -168,13 +294,12 @@ export function fixJson(input: string): string {
         if (JSON_LITERALS.some((value) => value.startsWith(fragment))) {
           lastValidIndex = index
         } else {
-          stack.pop()
-          const parent = stack[stack.length - 1]
-          if (parent === 'object-after-value') {
-            afterObjectValue(character, index)
-          } else if (parent === 'array-after-value') {
-            afterArrayValue(character, index)
+          const previous = input.slice(literalStart, index)
+          if (!JSON_LITERALS.includes(previous as (typeof JSON_LITERALS)[number])) {
+            return input
           }
+          stack.pop()
+          if (!handleAfterValue(character, index)) return input
         }
         break
       }

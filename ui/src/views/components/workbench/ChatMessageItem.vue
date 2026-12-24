@@ -153,10 +153,10 @@ function filePreviewUrl(file: WorkbenchFileReference) {
     }"
   >
     <div
-      class=":uno: h-8 w-8 flex flex-none items-center justify-center border rounded-lg shadow-sm"
+      class=":uno: border rounded-lg flex flex-none h-8 w-8 shadow-sm items-center justify-center"
       :class="{
         ':uno: border-slate-200 bg-slate-100 text-slate-600': message.role === 'user',
-        ':uno: border-teal-100 bg-white text-teal-600': message.role === 'assistant',
+        ':uno: border-primary/20 bg-surface text-primary-strong': message.role === 'assistant',
       }"
     >
       <RiUserLine v-if="message.role === 'user'" class=":uno: size-3.5" />
@@ -164,30 +164,30 @@ function filePreviewUrl(file: WorkbenchFileReference) {
     </div>
 
     <div
-      class=":uno: min-w-0 flex flex-col"
+      class=":uno: flex flex-col min-w-0"
       :class="{
         ':uno: max-w-[85%] items-end': message.role === 'user',
         ':uno: max-w-[88%] flex-1': message.role === 'assistant',
       }"
     >
-      <div v-if="message.role === 'assistant'" class=":uno: mb-1 flex items-center gap-2">
+      <div v-if="message.role === 'assistant'" class=":uno: mb-1 flex gap-2 items-center">
         <span class=":uno: text-xs text-slate-600 font-medium">
           {{ message.modelDisplayName || 'Assistant' }}
         </span>
         <VTag v-if="message.state === 'streaming'" size="sm">
-          <span class=":uno: inline-flex items-center gap-1.5">
-            <span class=":uno: h-1.5 w-1.5 rounded-full bg-teal-500" />
+          <span class=":uno: inline-flex gap-1.5 items-center">
+            <span class=":uno: rounded-full bg-teal-500 h-1.5 w-1.5" />
             生成中
           </span>
         </VTag>
-        <VTag v-else-if="message.state === 'stopped'" size="sm" theme="default"> 已停止 </VTag>
-        <VTag v-else-if="message.state === 'error'" size="sm" theme="danger">错误</VTag>
+        <VTag v-else-if="message.state === 'stopped'" size="sm" color="neutral"> 已停止 </VTag>
+        <VTag v-else-if="message.state === 'error'" size="sm" color="danger">错误</VTag>
       </div>
 
       <div
-        class=":uno: relative overflow-hidden text-sm leading-relaxed shadow-sm"
+        class=":uno: text-sm leading-relaxed shadow-sm relative overflow-hidden"
         :class="{
-          ':uno: rounded-lg rounded-tr-sm border border-teal-100 bg-teal-50 px-3.5 py-2 text-slate-800':
+          ':uno: rounded-lg rounded-tr-sm border border-primary/20 bg-primary-soft px-3.5 py-2 text-slate-800':
             message.role === 'user',
           ':uno: rounded-lg rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-slate-800':
             message.role === 'assistant' && message.state !== 'error',
@@ -197,11 +197,11 @@ function filePreviewUrl(file: WorkbenchFileReference) {
       >
         <details
           v-if="message.role === 'assistant' && message.reasoningContent"
-          class=":uno: group/reasoning mb-2.5 border-b border-slate-100 pb-2"
+          class=":uno: group/reasoning mb-2.5 pb-2 border-b border-slate-100"
           :open="message.reasoningState === 'streaming'"
         >
           <summary
-            class=":uno: flex cursor-pointer select-none list-none items-center gap-1.5 text-xs text-slate-500 font-medium [&::-webkit-details-marker]:hidden"
+            class=":uno: text-xs text-slate-500 font-medium list-none flex gap-1.5 cursor-pointer select-none items-center [&::-webkit-details-marker]:hidden"
           >
             <span
               class=":uno: h-3 w-3 transition-transform duration-200 group-open/reasoning:rotate-90"
@@ -214,7 +214,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
               </svg>
             </span>
             <span
-              class=":uno: h-1.5 w-1.5 rounded-full transition-colors"
+              class=":uno: rounded-full h-1.5 w-1.5 transition-colors"
               :class="
                 message.reasoningState === 'streaming' ? ':uno: bg-teal-500' : ':uno: bg-slate-300'
               "
@@ -222,7 +222,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
             推理过程
           </summary>
           <div
-            class=":uno: ai-markdown mt-1.5 break-words text-xs text-slate-500"
+            class=":uno: ai-markdown text-xs text-slate-500 mt-1.5 break-words"
             v-html="renderMarkdown(message.reasoningContent)"
           />
         </details>
@@ -233,12 +233,12 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
         <div
           v-if="message.role === 'assistant' && message.toolEvents?.length"
-          class=":uno: mb-2.5 border-b border-slate-100 pb-2 space-y-1.5"
+          class=":uno: mb-2.5 pb-2 border-b border-slate-100 space-y-1.5"
         >
           <div
             v-for="event in message.toolEvents"
             :key="event.id"
-            class=":uno: border rounded-md px-3 py-2 text-xs"
+            class=":uno: text-xs px-3 py-2 border rounded-md"
             :class="{
               ':uno: border-slate-200 bg-slate-50 text-slate-700':
                 event.type === 'tool-call' ||
@@ -247,9 +247,9 @@ function filePreviewUrl(file: WorkbenchFileReference) {
               ':uno: border-rose-200 bg-rose-50 text-rose-700': event.type === 'tool-error',
             }"
           >
-            <div class=":uno: flex items-center gap-1.5 font-medium">
+            <div class=":uno: font-medium flex gap-1.5 items-center">
               <span
-                class=":uno: h-1.5 w-1.5 rounded-full"
+                class=":uno: rounded-full h-1.5 w-1.5"
                 :class="{
                   ':uno: bg-slate-400':
                     event.type === 'tool-call' ||
@@ -275,7 +275,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
                 {{ event.toolName }}
               </span>
             </div>
-            <div v-if="event.summary" class=":uno: mt-1 break-all opacity-80">
+            <div v-if="event.summary" class=":uno: mt-1 opacity-80 break-all">
               {{ event.summary }}
             </div>
             <div
@@ -284,18 +284,18 @@ function filePreviewUrl(file: WorkbenchFileReference) {
                 event.approvalStatus === 'pending' &&
                 event.continuationSupported !== false
               "
-              class=":uno: mt-2 flex items-center gap-1.5"
+              class=":uno: mt-2 flex gap-1.5 items-center"
             >
               <button
                 type="button"
-                class=":uno: rounded-md bg-emerald-600 text-[11px] text-white font-medium shadow-sm hover:bg-emerald-700 !px-2 !py-1"
+                class=":uno: text-[11px] text-success-foreground font-medium rounded-md bg-emerald-600 shadow-sm !px-2 !py-1 hover:bg-emerald-700"
                 @click="handleToolApproval(event.id, true)"
               >
                 批准执行
               </button>
               <button
                 type="button"
-                class=":uno: border border-rose-200 rounded-md bg-white text-[11px] text-rose-600 font-medium shadow-sm hover:bg-rose-50 !px-2 !py-1"
+                class=":uno: text-[11px] text-rose-600 font-medium border border-rose-200 rounded-md bg-white shadow-sm !px-2 !py-1 hover:bg-rose-50"
                 @click="handleToolApproval(event.id, false)"
               >
                 拒绝
@@ -313,16 +313,16 @@ function filePreviewUrl(file: WorkbenchFileReference) {
                 :value="externalResultInput(event.id)"
                 :disabled="isEventSubmitting(event.id)"
                 rows="2"
-                class=":uno: w-full resize-y border border-slate-200 rounded-md bg-white text-[11px] text-slate-700 font-mono outline-none focus:border-teal-400 !px-2 !py-1.5 disabled:opacity-60 focus:ring-2 focus:ring-teal-500/10"
+                class=":uno: text-[11px] text-slate-700 font-mono outline-none border border-slate-200 rounded-md bg-white w-full resize-y !px-2 !py-1.5 focus:border-teal-400 disabled:opacity-60 focus:ring-2 focus:ring-teal-500/10"
                 @input="
                   handleExternalResultInput(event.id, ($event.target as HTMLTextAreaElement).value)
                 "
               />
-              <div class=":uno: flex flex-wrap items-center gap-1.5">
+              <div class=":uno: flex flex-wrap gap-1.5 items-center">
                 <button
                   type="button"
                   :disabled="isEventSubmitting(event.id)"
-                  class=":uno: rounded-md bg-emerald-600 text-[11px] text-white font-medium shadow-sm disabled:cursor-not-allowed hover:bg-emerald-700 !px-2 !py-1 disabled:opacity-50"
+                  class=":uno: text-[11px] text-success-foreground font-medium rounded-md bg-emerald-600 shadow-sm !px-2 !py-1 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
                   @click="handleExternalToolResult(event.id)"
                 >
                   提交结果并继续
@@ -330,7 +330,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
                 <input
                   :value="externalErrorInput(event.id)"
                   :disabled="isEventSubmitting(event.id)"
-                  class=":uno: h-7 w-44 flex-none text-[11px] text-rose-700 outline-none sm:w-56 !border !border-rose-200 !rounded-md !border-solid !bg-white !px-2 !py-1 disabled:opacity-60 focus:!border-rose-300 focus:!ring-2 focus:!ring-rose-500/10"
+                  class=":uno: text-[11px] text-rose-700 outline-none flex-none h-7 w-44 !px-2 !py-1 !border !border-rose-200 !rounded-md !border-solid !bg-white disabled:opacity-60 sm:w-56 focus:!border-rose-300 focus:!ring-2 focus:!ring-rose-500/10"
                   @input="
                     handleExternalErrorInput(event.id, ($event.target as HTMLInputElement).value)
                   "
@@ -338,7 +338,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
                 <button
                   type="button"
                   :disabled="isEventSubmitting(event.id)"
-                  class=":uno: border border-rose-200 rounded-md bg-white text-[11px] text-rose-600 font-medium shadow-sm disabled:cursor-not-allowed hover:bg-rose-50 !px-2 !py-1 disabled:opacity-50"
+                  class=":uno: text-[11px] text-rose-600 font-medium border border-rose-200 rounded-md bg-white shadow-sm !px-2 !py-1 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed"
                   @click="handleExternalToolError(event.id)"
                 >
                   提交错误
@@ -350,9 +350,9 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
         <div
           v-if="message.role === 'assistant' && message.warnings?.length"
-          class=":uno: mb-2.5 border border-slate-200 rounded-md bg-slate-50 px-3 py-2"
+          class=":uno: mb-2.5 px-3 py-2 border border-slate-200 rounded-md bg-slate-50"
         >
-          <div class=":uno: flex items-center gap-1.5 text-xs text-slate-700 font-medium">
+          <div class=":uno: text-xs text-slate-700 font-medium flex gap-1.5 items-center">
             <svg
               class=":uno: size-3.5"
               viewBox="0 0 24 24"
@@ -366,7 +366,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
             </svg>
             Warnings
           </div>
-          <ul class=":uno: mt-1 text-xs text-slate-600 space-y-0.5">
+          <ul class=":uno: text-xs text-slate-600 mt-1 space-y-0.5">
             <li v-for="warning in message.warnings" :key="`${warning.code}-${warning.message}`">
               <span class=":uno: text-slate-500">{{ warning.code }}</span>
               <span v-if="warning.message">: {{ warning.message }}</span>
@@ -378,7 +378,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
           {{ message.content }}
         </div>
         <div
-          v-else
+          v-else-if="message.role === 'assistant'"
           class=":uno: ai-markdown break-words"
           :class="{ ':uno: text-slate-400': !message.content && message.state === 'streaming' }"
           v-html="
@@ -388,30 +388,30 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
         <div
           v-if="fileReferences.length"
-          class=":uno: grid gap-2"
+          class=":uno: gap-2 grid"
           :class="message.content ? ':uno: mt-3' : ''"
         >
           <div
             v-for="file in fileReferences"
             :key="file.fileId || file.id || fileTitle(file)"
-            class=":uno: overflow-hidden border border-slate-200 rounded-md bg-white text-left"
+            class=":uno: text-left border border-slate-200 rounded-md bg-white overflow-hidden"
           >
             <img
               v-if="filePreviewUrl(file)"
               :src="filePreviewUrl(file)"
               :alt="fileTitle(file)"
-              class=":uno: max-h-64 w-full bg-slate-950/5 object-contain"
+              class=":uno: bg-slate-950/5 max-h-64 w-full object-contain"
             />
-            <div class=":uno: flex items-center gap-2 px-3 py-2">
+            <div class=":uno: px-3 py-2 flex gap-2 items-center">
               <span
-                class=":uno: size-7 flex flex-none items-center justify-center rounded-md text-slate-600"
+                class=":uno: text-slate-600 rounded-md flex flex-none size-7 items-center justify-center"
               >
                 <RiImageLine v-if="file.mediaType?.startsWith('image/')" class=":uno: size-3.5" />
                 <RiFileLine v-else class=":uno: size-3.5" />
               </span>
               <div class=":uno: min-w-0">
-                <div class=":uno: truncate text-xs font-medium">{{ fileTitle(file) }}</div>
-                <div class=":uno: truncate text-[11px] text-slate-500">
+                <div class=":uno: text-xs font-medium truncate">{{ fileTitle(file) }}</div>
+                <div class=":uno: text-[11px] text-slate-500 truncate">
                   {{ fileSubtitle(file) }}
                 </div>
               </div>
@@ -421,9 +421,9 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
         <div
           v-if="message.role === 'assistant' && sourceReferences.length"
-          class=":uno: mt-3 border-t border-slate-100 pt-2"
+          class=":uno: mt-3 pt-2 border-t border-slate-100"
         >
-          <div class=":uno: mb-1.5 text-[11px] text-slate-500 font-medium">Sources</div>
+          <div class=":uno: text-[11px] text-slate-500 font-medium mb-1.5">Sources</div>
           <div class=":uno: flex flex-wrap gap-1.5">
             <a
               v-for="source in urlSourceReferences"
@@ -431,24 +431,24 @@ function filePreviewUrl(file: WorkbenchFileReference) {
               :href="source.url"
               target="_blank"
               rel="noreferrer"
-              class=":uno: max-w-full border border-slate-200 rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700 no-underline hover:border-teal-200 hover:bg-teal-50 hover:text-teal-700"
+              class=":uno: text-xs text-slate-700 px-2 py-1 border border-slate-200 rounded-md bg-slate-50 no-underline max-w-full hover:text-teal-700 hover:border-teal-200 hover:bg-teal-50"
             >
-              <span class=":uno: block truncate font-medium">
+              <span class=":uno: font-medium block truncate">
                 {{ source.title || source.id || source.url }}
               </span>
-              <span class=":uno: block truncate text-[11px] text-slate-500">
+              <span class=":uno: text-[11px] text-slate-500 block truncate">
                 {{ sourceSubtitle(source) }}
               </span>
             </a>
             <div
               v-for="source in documentSourceReferences"
               :key="`${source.type}-${source.id || source.title}`"
-              class=":uno: max-w-full border border-slate-200 rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-700"
+              class=":uno: text-xs text-slate-700 px-2 py-1 border border-slate-200 rounded-md bg-slate-50 max-w-full"
             >
-              <span class=":uno: block truncate font-medium">
+              <span class=":uno: font-medium block truncate">
                 {{ source.title || source.id || 'Source' }}
               </span>
-              <span class=":uno: block truncate text-[11px] text-slate-500">
+              <span class=":uno: text-[11px] text-slate-500 block truncate">
                 {{ sourceSubtitle(source) }}
               </span>
             </div>
@@ -457,27 +457,27 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
         <span
           v-if="message.role === 'assistant' && message.state === 'streaming'"
-          class=":uno: ml-0.5 inline-block h-4 w-0.5 bg-teal-500 align-middle"
+          class=":uno: ml-0.5 align-middle bg-teal-500 h-4 w-0.5 inline-block"
         />
       </div>
 
       <div
         v-if="message.role === 'assistant' && message.state !== 'streaming'"
-        class=":uno: mt-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+        class=":uno: mt-1 opacity-0 flex gap-0.5 transition-opacity duration-150 items-center focus-within:opacity-100 group-hover:opacity-100"
       >
         <button
           type="button"
-          class=":uno: inline-flex items-center gap-1 rounded-md text-xs text-slate-500 hover:bg-white !px-2 !py-1 hover:text-slate-800"
+          class=":uno: text-xs text-slate-500 rounded-md inline-flex gap-1 items-center hover:text-slate-800 !px-2 !py-1 hover:bg-white"
           @click="handleCopy"
         >
-          <RiCheckLine v-if="copied" class=":uno: h-3 w-3 text-green-600" />
+          <RiCheckLine v-if="copied" class=":uno: text-green-600 h-3 w-3" />
           <RiFileCopyLine v-else class=":uno: h-3 w-3" />
           {{ copied ? '已复制' : '复制' }}
         </button>
         <button
           v-if="index > 0"
           type="button"
-          class=":uno: inline-flex items-center gap-1 rounded-md text-xs text-slate-500 hover:bg-white !px-2 !py-1 hover:text-slate-800"
+          class=":uno: text-xs text-slate-500 rounded-md inline-flex gap-1 items-center hover:text-slate-800 !px-2 !py-1 hover:bg-white"
           @click="handleRegenerate"
         >
           <RiRestartLine class=":uno: h-3 w-3" />
@@ -489,6 +489,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .ai-markdown :deep(*) {
   max-width: 100%;
 }
@@ -523,41 +524,41 @@ function filePreviewUrl(file: WorkbenchFileReference) {
   margin: 0.5rem 0;
   overflow-x: auto;
   border-radius: 0.5rem;
-  background: #1a1a1a;
+  background: var(--ui-color-code-background);
   padding: 0.875rem;
-  color: #e5e7eb;
+  color: var(--ui-color-code-foreground);
 }
 
 .ai-markdown :deep(pre code) {
   background: transparent;
   padding: 0;
   font-size: 0.8125rem;
-  color: #e5e5e5;
+  color: var(--ui-color-code-foreground);
 }
 
 .ai-markdown :deep(code) {
   border-radius: 0.25rem;
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
   padding: 0.125rem 0.375rem;
   font-size: 0.875em;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 
 .ai-markdown :deep(blockquote) {
   margin: 0.5rem 0;
-  border-left: 2px solid #d1d5db;
+  border-left: 2px solid var(--ui-color-border-strong);
   padding-left: 0.875rem;
-  color: #525252;
+  color: var(--ui-color-foreground-secondary);
 }
 
 .ai-markdown :deep(a) {
-  color: #525252;
+  color: var(--ui-color-link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .ai-markdown :deep(a:hover) {
-  color: #171717;
+  color: var(--ui-color-link-hover);
 }
 
 .ai-markdown :deep(table) {
@@ -569,20 +570,20 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
 .ai-markdown :deep(th),
 .ai-markdown :deep(td) {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-color-border);
   padding: 0.5rem 0.75rem;
   text-align: left;
 }
 
 .ai-markdown :deep(th) {
-  background: #f9fafb;
+  background: var(--ui-color-surface-subtle);
   font-weight: 600;
 }
 
 .ai-markdown :deep(hr) {
   margin: 0.75rem 0;
   border: none;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--ui-color-border);
 }
 
 .ai-markdown :deep(h1),
@@ -591,7 +592,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 .ai-markdown :deep(h4) {
   margin: 0.75rem 0 0.375rem;
   font-weight: 600;
-  color: #171717;
+  color: var(--ui-color-foreground);
 }
 
 .ai-markdown :deep(h1) {
@@ -608,5 +609,6 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
 .ai-markdown :deep(h4) {
   font-size: 0.875rem;
+}
 }
 </style>

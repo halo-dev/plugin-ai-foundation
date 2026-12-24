@@ -88,7 +88,7 @@ function segmentsOf(point: UsageTrendPoint): StackSegment[] {
     return segments
   }
   if (props.metric === 'calls') {
-    return [{ key: '__calls__', color: '#4CCBA0', value: point.callCount ?? 0 }]
+    return [{ key: '__calls__', color: 'var(--ui-color-primary)', value: point.callCount ?? 0 }]
   }
   const input = point.inputTokens
   const output = point.outputTokens
@@ -97,8 +97,8 @@ function segmentsOf(point: UsageTrendPoint): StackSegment[] {
       ? undefined
       : Math.max(0, point.accountedTotalTokens - (input ?? 0) - (output ?? 0))
   return [
-    { key: '__input__', color: '#a5b4fc', value: input },
-    { key: '__output__', color: '#4CCBA0', value: output },
+    { key: '__input__', color: 'var(--ui-color-info)', value: input },
+    { key: '__output__', color: 'var(--ui-color-primary)', value: output },
     { key: '__unknown__', color: USAGE_CHART_OTHER_COLOR, value: unknown },
   ]
 }
@@ -246,7 +246,7 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
           :x2="width - PLOT_RIGHT"
           :y1="tick.y"
           :y2="tick.y"
-          stroke="#e5e7eb"
+          stroke="var(--ui-color-border)"
           stroke-dasharray="2 3"
         />
         <text
@@ -265,7 +265,7 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
         :y="PLOT_TOP"
         :width="activeBar.slotWidth"
         :height="plotHeight"
-        fill="#f3f4f6"
+        fill="var(--ui-color-surface-muted)"
         opacity="0.6"
       />
       <g v-for="bar in bars" :key="bar.point.bucketStart">
@@ -276,7 +276,7 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
             :width="bar.barWidth"
             height="6"
             rx="1"
-            fill="#e5e7eb"
+            fill="var(--ui-color-border)"
             :opacity="highlightKey == null ? 1 : 0.22"
           />
         </template>
@@ -297,11 +297,19 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
         <rect
           v-if="bar.warning"
           :x="bar.x"
-          :y="PLOT_TOP + plotHeight - Math.max(0, ...bar.segments.map((s) => s.height)) - 3"
+          :y="
+            Math.max(
+              PLOT_TOP,
+              PLOT_TOP +
+                plotHeight -
+                (bar.unknown ? 6 : bar.segments.reduce((sum, s) => sum + s.height, 0)) -
+                3,
+            )
+          "
           :width="bar.barWidth"
           height="3"
           rx="1"
-          :fill="bar.incomplete ? '#f43f5e' : '#f59e0b'"
+          :fill="bar.incomplete ? 'var(--ui-color-danger)' : 'var(--ui-color-warning)'"
         />
       </g>
       <rect
@@ -338,7 +346,7 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
       </div>
     </div>
     <div
-      class=":uno: flex justify-between text-xs text-gray-400 tabular-nums"
+      class=":uno: text-xs text-gray-400 flex justify-between tabular-nums"
       :style="{ marginLeft: `${yAxisWidth}px`, marginRight: `${PLOT_RIGHT}px` }"
     >
       <span
@@ -352,9 +360,10 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-axis-label {
   font-size: 11px;
-  fill: #9ca3af;
+  fill: var(--ui-color-foreground-subtle);
   font-variant-numeric: tabular-nums;
 }
 .usage-segment {
@@ -368,19 +377,16 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
   max-width: 260px;
   transform: translateX(-50%);
   border-radius: 9px;
-  background: #fff;
+  background: var(--ui-color-surface-elevated);
   padding: 8px 10px;
-  box-shadow:
-    0 16px 44px rgba(20, 22, 30, 0.16),
-    0 2px 8px rgba(20, 22, 30, 0.06),
-    0 0 0 0.5px rgba(20, 22, 30, 0.1);
+  box-shadow: var(--ui-shadow-lg), 0 0 0 0.5px var(--ui-color-border);
   pointer-events: none;
 }
 .usage-chart-tooltip-title {
   margin-bottom: 4px;
   font-size: 11px;
   font-weight: 600;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
   font-variant-numeric: tabular-nums;
 }
 .usage-chart-tooltip-row {
@@ -388,7 +394,7 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  color: #4b5563;
+  color: var(--ui-color-foreground-secondary);
   line-height: 1.7;
 }
 .usage-chart-tooltip-row i {
@@ -407,20 +413,21 @@ function barAriaLabel(bar: (typeof bars.value)[number]) {
   margin-left: auto;
   flex: none;
   font-variant-numeric: tabular-nums;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 .usage-chart-tooltip-total {
   display: flex;
   margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px solid #f3f4f6;
+  border-top: 1px solid var(--ui-color-border);
   font-size: 11px;
   font-weight: 600;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 @media (max-width: 639px) {
   .usage-time-intermediate {
     display: none;
   }
+}
 }
 </style>

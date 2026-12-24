@@ -113,33 +113,33 @@ const updateMutation = useMutation({
 </script>
 
 <template>
-  <div class=":uno: p-2">
+  <div>
     <VCard :body-class="['!p-0']">
       <template #header>
-        <div class=":uno: w-full flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
-          <div class=":uno: min-w-0 flex-1">
+        <div class=":uno: px-4 py-3 flex flex-col gap-3 w-full sm:flex-row sm:items-center">
+          <div class=":uno: flex-1 min-w-0">
             <div class=":uno: text-sm text-gray-950 font-semibold">默认模型</div>
             <div class=":uno: text-xs text-gray-500">
               已配置 {{ assignedSlotCount }} / {{ slotDefinitions.length }} 个默认模型，可选模型
               {{ modelOptionCount }} 个
             </div>
           </div>
-          <label class=":uno: inline-flex cursor-pointer items-center gap-2 text-sm text-gray-600">
+          <label class=":uno: text-sm text-gray-600 inline-flex gap-2 cursor-pointer items-center">
             <input v-model="availableOnly" type="checkbox" class=":uno: border-gray-300 rounded" />
             仅显示可用模型
           </label>
         </div>
       </template>
       <VLoading v-if="isLoading" />
-      <div v-else class=":uno: divide-y divide-gray-100">
+      <div v-else class=":uno: divide-gray-100 divide-y">
         <div
           v-for="slot in slotDefinitions"
           :key="slot.key"
-          class=":uno: grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-[13rem_1fr]"
+          class=":uno: px-4 py-4 gap-3 grid grid-cols-1 sm:grid-cols-[13rem_1fr]"
         >
           <div class=":uno: min-w-0">
             <div class=":uno: text-sm text-gray-950 font-medium">{{ slot.label }}</div>
-            <div class=":uno: mt-1 text-xs text-gray-500">{{ modelTypeLabel(slot.modelType) }}</div>
+            <div class=":uno: text-xs text-gray-500 mt-1">{{ modelTypeLabel(slot.modelType) }}</div>
           </div>
           <div class=":uno: min-w-0">
             <AiModelSelector
@@ -158,7 +158,8 @@ const updateMutation = useMutation({
       <template #footer>
         <VSpace class=":uno: justify-end">
           <VButton
-            type="secondary"
+            color="neutral"
+            variant="solid"
             :loading="updateMutation.isPending.value"
             @click="updateMutation.mutate()"
           >

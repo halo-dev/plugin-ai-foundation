@@ -6,7 +6,7 @@ import {
   formatTokens,
   usageQualityLabel,
   usageStatusLabel,
-  usageStatusState,
+  usageStatusColor,
 } from '@/utils/usage'
 import { VStatusDot } from '@halo-dev/components'
 import { computed } from 'vue'
@@ -93,7 +93,7 @@ const breakdown = computed(() => [
       <div class=":uno: usage-process">
         <div class=":uno: usage-process-summary">
           <VStatusDot
-            :state="usageStatusState(call.status)"
+            :color="usageStatusColor(call.status)"
             :text="usageStatusLabel(call.status)"
           />
           <span>共 {{ call.attemptCount ?? '未知' }} 次执行</span
@@ -132,9 +132,10 @@ const breakdown = computed(() => [
   </div>
 </template>
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-call-details {
-  border-top: 1px solid #e5e7eb;
-  background: #f9fafb;
+  border-top: 1px solid var(--ui-color-border);
+  background: var(--ui-color-surface-subtle);
   padding: 20px 24px 0;
 }
 .usage-detail-layout {
@@ -145,23 +146,23 @@ const breakdown = computed(() => [
 }
 .usage-consumption {
   padding-right: 24px;
-  border-right: 1px solid #e5e7eb;
+  border-right: 1px solid var(--ui-color-border);
 }
 .usage-consumption h4 {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   font-weight: 500;
 }
 .usage-consumption-total {
   margin: 10px 0 20px;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-size: 28px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .usage-consumption-total > span {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -177,12 +178,12 @@ const breakdown = computed(() => [
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #4b5563;
+  color: var(--ui-color-foreground-secondary);
 }
 .usage-consumption-split dd {
   font-size: 14px;
   font-weight: 500;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-variant-numeric: tabular-nums;
 }
 .input-marker,
@@ -190,21 +191,21 @@ const breakdown = computed(() => [
   width: 7px;
   height: 7px;
   border-radius: 2px;
-  background: #7dd3fc;
+  background: var(--ui-color-info);
 }
 .output-marker {
-  background: #0284c7;
+  background: var(--ui-color-primary);
 }
 .usage-consumption-extra {
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--ui-color-border);
   margin-top: 16px;
   padding-top: 6px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 .usage-consumption-extra p,
 .usage-consumption-note {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   line-height: 20px;
   margin-top: 12px;
 }
@@ -218,22 +219,22 @@ const breakdown = computed(() => [
   gap: 8px 20px;
   margin-bottom: 16px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 .usage-process-warning {
   font-size: 12px;
   line-height: 20px;
-  color: #9a3412;
-  background: #fff7ed;
+  color: var(--ui-color-warning-strong);
+  background: var(--ui-color-warning-soft);
   border-radius: 4px;
   padding: 8px 12px;
   margin-bottom: 12px;
 }
 .usage-technical-details {
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--ui-color-border);
   padding: 12px 0;
   font-size: 12px;
-  color: #4b5563;
+  color: var(--ui-color-foreground-secondary);
 }
 .usage-technical-details summary {
   cursor: pointer;
@@ -241,7 +242,7 @@ const breakdown = computed(() => [
 }
 .usage-technical-details summary > span {
   margin-left: 12px;
-  color: #9ca3af;
+  color: var(--ui-color-foreground-subtle);
 }
 .usage-detail-fields {
   display: grid;
@@ -250,13 +251,13 @@ const breakdown = computed(() => [
   padding: 20px 0 8px;
 }
 .usage-detail-fields dt {
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
 }
 .usage-detail-fields dd {
   margin-top: 4px;
   line-height: 20px;
   overflow-wrap: anywhere;
-  color: #374151;
+  color: var(--ui-color-foreground-secondary);
 }
 @media (max-width: 1100px) {
   .usage-detail-layout {
@@ -300,5 +301,6 @@ const breakdown = computed(() => [
   .usage-technical-details summary > span {
     display: none;
   }
+}
 }
 </style>

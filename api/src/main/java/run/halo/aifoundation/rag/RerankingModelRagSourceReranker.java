@@ -1,5 +1,6 @@
 package run.halo.aifoundation.rag;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +59,9 @@ public class RerankingModelRagSourceReranker implements RagSourceReranker {
         }
         if (result.getProviderMetadata() != null
                 && !result.getProviderMetadata().isEmpty()) {
-            metadata.put(RERANK_PROVIDER_METADATA_KEY, Map.copyOf(result.getProviderMetadata()));
+            metadata.put(
+                    RERANK_PROVIDER_METADATA_KEY,
+                    Collections.unmodifiableMap(new LinkedHashMap<>(result.getProviderMetadata())));
         }
         return RetrievedSource.builder()
                 .id(source.getId())
@@ -67,7 +70,7 @@ public class RerankingModelRagSourceReranker implements RagSourceReranker {
                 .url(source.getUrl())
                 .content(source.getContent())
                 .score(source.getScore())
-                .metadata(metadata.isEmpty() ? Map.of() : Map.copyOf(metadata))
+                .metadata(metadata.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(metadata)))
                 .usedForContext(source.getUsedForContext())
                 .visible(source.getVisible())
                 .build();

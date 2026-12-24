@@ -19,6 +19,7 @@ const models = ref<{
   missingModels?: MissingRemoteModelItem[]
 }>({ models: [] })
 const refetchModels = vi.fn()
+const invalidateQueries = vi.fn()
 const providerTypes = ref<ProviderTypeInfo[]>([])
 const catalogStatus = ref<ModelCatalogStatus>({ available: true })
 const isLoadingModels = ref(false)
@@ -45,7 +46,7 @@ vi.mock('@/composables/use-provider-types-fetch', () => ({
     isError: ref(false),
   }),
 }))
-vi.mock('@tanstack/vue-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }))
+vi.mock('@tanstack/vue-query', () => ({ useQueryClient: () => ({ invalidateQueries }) }))
 vi.mock('@/utils/focus', () => ({ setFocus: vi.fn() }))
 vi.mock('@halo-dev/components', () => {
   const container = defineComponent({
@@ -416,6 +417,19 @@ describe('discovery sync state', () => {
     expect(operations[0].action).toBe('update')
     expect(operations[0].localModelName).toBe('saved-existing-model')
     expect(operations[0].discoveredModel?.modelId).toBe('existing-model')
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['models'] })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['plugin:ai-foundation:model-options'],
+    })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['plugin:ai-foundation:default-model-slots'],
+    })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['plugin:ai-foundation:model-parameter-source'],
+    })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['plugin:ai-foundation:model-parameters'],
+    })
     wrapper.unmount()
   })
 

@@ -4,6 +4,7 @@ import { fromDate, toCalendarDate } from '@internationalized/date'
 
 const UNKNOWN_TEXT = '未知'
 export type UsageTrendResolution = 'HOUR' | 'DAY'
+export const USAGE_FAILED_STATUS_VALUE = 'FAILED,TIMED_OUT,CANCELLED,ABANDONED'
 
 export function normalizeUsageTrendResolution(value: unknown): UsageTrendResolution {
   return value === 'HOUR' ? 'HOUR' : 'DAY'
@@ -11,7 +12,7 @@ export function normalizeUsageTrendResolution(value: unknown): UsageTrendResolut
 
 export const USAGE_STATUS_OPTIONS = [
   { label: '成功', value: 'SUCCEEDED' },
-  { label: '失败', value: 'FAILED' },
+  { label: '失败', value: USAGE_FAILED_STATUS_VALUE },
   { label: '超时', value: 'TIMED_OUT' },
   { label: '已取消', value: 'CANCELLED' },
   { label: '已废弃', value: 'ABANDONED' },
@@ -45,7 +46,14 @@ export const USAGE_OPERATION_OPTIONS = [
   { label: '图像生成', value: 'image.generateImage' },
 ] as const
 
-const STATUS_LABELS = toLabelMap(USAGE_STATUS_OPTIONS)
+const STATUS_LABELS: Record<string, string> = {
+  SUCCEEDED: '成功',
+  FAILED: '失败',
+  TIMED_OUT: '超时',
+  CANCELLED: '已取消',
+  ABANDONED: '已废弃',
+  IN_PROGRESS: '进行中',
+}
 const QUALITY_LABELS = toLabelMap(USAGE_QUALITY_OPTIONS)
 const OPERATION_LABELS = toLabelMap(USAGE_OPERATION_OPTIONS)
 
@@ -57,16 +65,20 @@ const UNIT_KIND_LABELS: Record<string, string> = {
   IMAGE_BATCH: '图像批次',
 }
 
-const STATUS_TAG_THEMES = {
-  SUCCEEDED: 'primary',
-  FAILED: 'danger',
-  TIMED_OUT: 'secondary',
-  CANCELLED: 'default',
-  ABANDONED: 'default',
-  IN_PROGRESS: 'secondary',
-} as const
+export type UsageStatusColor = 'success' | 'danger' | 'warning' | 'neutral'
+type UsageStatusTagProps = {
+  color: 'primary' | 'danger' | 'neutral'
+  variant?: 'solid'
+}
 
-type TagTheme = 'default' | 'primary' | 'secondary' | 'danger'
+const STATUS_TAG_PROPS: Record<string, UsageStatusTagProps> = {
+  SUCCEEDED: { color: 'primary' },
+  FAILED: { color: 'danger' },
+  TIMED_OUT: { color: 'neutral', variant: 'solid' },
+  CANCELLED: { color: 'neutral' },
+  ABANDONED: { color: 'neutral' },
+  IN_PROGRESS: { color: 'neutral', variant: 'solid' },
+}
 
 const INTEGER_FORMATTER = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
@@ -106,22 +118,22 @@ export function usageUnitKindLabel(value?: string | null) {
   return labelOf(UNIT_KIND_LABELS, value)
 }
 
-export function usageStatusState(value?: string): 'success' | 'error' | 'warning' | 'default' {
+export function usageStatusColor(value?: string): UsageStatusColor {
   switch (value) {
     case 'SUCCEEDED':
       return 'success'
     case 'FAILED':
-      return 'error'
+      return 'danger'
     case 'TIMED_OUT':
     case 'ABANDONED':
       return 'warning'
     default:
-      return 'default'
+      return 'neutral'
   }
 }
 
-export function usageStatusTagTheme(value?: string | null): TagTheme {
-  return (STATUS_TAG_THEMES as Record<string, TagTheme>)[value || ''] || 'default'
+export function usageStatusTagProps(value?: string | null): UsageStatusTagProps {
+  return STATUS_TAG_PROPS[value || ''] || { color: 'neutral' }
 }
 
 /** 计数值展示：null/undefined 一律显示「未知」，绝不显示 0。 */

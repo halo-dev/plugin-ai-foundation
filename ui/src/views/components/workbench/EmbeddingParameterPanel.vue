@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import RiArrowRightSLine from '~icons/ri/arrow-right-s-line'
+import { VAccordion, VAccordionItem } from '@halo-dev/components'
 
 defineProps<{
   embeddingDimensions?: number
@@ -41,15 +41,17 @@ function updateNumberField(key: NumberField, value: string) {
 
 <template>
   <div>
-    <details class=":uno: group border-b border-slate-200 last:border-b-0" open>
-      <summary
-        class=":uno: flex cursor-pointer select-none items-center gap-1.5 py-2 text-sm text-slate-800 font-semibold"
-      >
-        <RiArrowRightSLine class=":uno: size-4 transition-transform group-open:rotate-90" />
-        嵌入参数
-      </summary>
+    <VAccordion
+      class=":uno: workbench-parameter-accordion"
+      type="single"
+      variant="plain"
+      chevron-position="left"
+      default-value="embedding"
+    >
+    <VAccordionItem value="embedding">
+      <template #trigger>嵌入参数</template>
       <div class=":uno: pb-3 pl-5 space-y-3">
-        <div class=":uno: grid grid-cols-2 gap-2">
+        <div class=":uno: gap-2 grid grid-cols-2">
           <div class=":uno: space-y-1">
             <label class=":uno: text-xs text-slate-600 font-medium">Dimensions</label>
             <input
@@ -58,7 +60,7 @@ function updateNumberField(key: NumberField, value: string) {
               min="1"
               step="1"
               placeholder="默认"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="
                 updateNumberField('embeddingDimensions', ($event.target as HTMLInputElement).value)
               "
@@ -71,7 +73,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="embeddingMaxBatchSize"
               min="1"
               step="1"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="
                 updateNumberField(
                   'embeddingMaxBatchSize',
@@ -82,7 +84,7 @@ function updateNumberField(key: NumberField, value: string) {
           </div>
         </div>
 
-        <div class=":uno: grid grid-cols-2 gap-2">
+        <div class=":uno: gap-2 grid grid-cols-2">
           <div class=":uno: space-y-1">
             <label class=":uno: text-xs text-slate-600 font-medium">Max Parallel Calls</label>
             <input
@@ -90,7 +92,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="embeddingMaxParallelCalls"
               min="1"
               step="1"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="
                 updateNumberField(
                   'embeddingMaxParallelCalls',
@@ -106,7 +108,7 @@ function updateNumberField(key: NumberField, value: string) {
               :value="embeddingMaxRetries"
               min="0"
               step="1"
-              class=":uno: w-full text-slate-700 outline-none !border !border-slate-200 !rounded-md !border-solid !bg-white !px-2 !py-1.5 !text-xs placeholder:text-slate-400 focus:!border-teal-400 placeholder:!text-xs focus:!ring-3 focus:!ring-teal-500/10"
+              class=":uno: text-slate-700 outline-none w-full !text-xs placeholder:text-slate-400 !px-2 !py-1.5 !border !border-slate-200 !rounded-md !border-solid !bg-white placeholder:!text-xs focus:!border-teal-400 focus:!ring-3 focus:!ring-teal-500/10"
               @input="
                 updateNumberField('embeddingMaxRetries', ($event.target as HTMLInputElement).value)
               "
@@ -114,7 +116,8 @@ function updateNumberField(key: NumberField, value: string) {
           </div>
         </div>
       </div>
-    </details>
+    </VAccordionItem>
+    </VAccordion>
 
   </div>
 </template>

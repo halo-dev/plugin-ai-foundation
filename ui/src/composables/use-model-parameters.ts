@@ -3,9 +3,12 @@ import type { AiModel, ModelOption } from '@/api/generated'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, type Ref } from 'vue'
 
+export const QK_MODEL_PARAMETERS = 'plugin:ai-foundation:model-parameters'
+export const QK_MODEL_PARAMETER_SOURCE = 'plugin:ai-foundation:model-parameter-source'
+
 export function useModelParameters(model: Readonly<Ref<AiModel | undefined>>) {
   return useQuery({
-    queryKey: ['plugin:ai-foundation:model-parameters', model],
+    queryKey: [QK_MODEL_PARAMETERS, model],
     enabled: computed(() => Boolean(model.value?.spec.providerName && model.value.spec.modelId)),
     queryFn: async ({ signal }) => {
       if (!model.value) return undefined
@@ -22,7 +25,7 @@ export function useSavedModelParameters(selectedModel: Readonly<Ref<ModelOption 
     selectedModel.value?.modelType === 'decision' ? undefined : selectedModel.value?.name,
   )
   const model = useQuery({
-    queryKey: ['plugin:ai-foundation:model-parameter-source', name],
+    queryKey: [QK_MODEL_PARAMETER_SOURCE, name],
     enabled: computed(() => Boolean(name.value)),
     queryFn: async ({ signal }) => {
       if (!name.value) return undefined

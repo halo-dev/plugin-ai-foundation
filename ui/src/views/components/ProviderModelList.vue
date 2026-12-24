@@ -33,15 +33,15 @@ const creationModalVisible = shallowRef(false)
 <template>
   <VCard :body-class="['!p-0']">
     <template #header>
-      <div class=":uno: w-full flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
-        <div class=":uno: min-w-0 flex-1">
+      <div class=":uno: px-4 py-3 flex flex-col gap-3 w-full sm:flex-row sm:items-center">
+        <div class=":uno: flex-1 min-w-0">
           <div class=":uno: text-sm text-gray-950 font-semibold">模型列表</div>
-          <div class=":uno: mt-0.5 text-xs text-gray-500">
+          <div class=":uno: text-xs text-gray-500 mt-0.5">
             当前供应商下共 {{ modelCount }} 个模型
           </div>
         </div>
         <VDropdown>
-          <VButton type="secondary" size="sm">
+          <VButton color="neutral" variant="solid" size="sm">
             <template #icon>
               <IconAddCircle />
             </template>
@@ -63,8 +63,14 @@ const creationModalVisible = shallowRef(false)
       message="你可以从供应商获取或者手动添加模型"
     >
       <template #actions>
-        <div class=":uno: flex flex-wrap justify-center gap-2">
-          <VButton type="secondary" @click="discoveryModalVisible = true">从供应商获取</VButton>
+        <div class=":uno: flex flex-wrap gap-2 justify-center">
+          <VButton
+            color="neutral"
+            variant="solid"
+            @click="discoveryModalVisible = true"
+          >
+            从供应商获取
+          </VButton>
           <VButton @click="creationModalVisible = true">手动添加</VButton>
         </div>
       </template>

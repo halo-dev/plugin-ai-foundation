@@ -3,6 +3,7 @@ package run.halo.aifoundation.rag;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -205,6 +206,35 @@ class RagLanguageModelMiddlewareTest {
                         .map(TextStreamPart::getType)
                         .take(4))
                 .expectNext(PartType.START, PartType.SOURCE, PartType.TEXT_START, PartType.TEXT_DELTA)
+                .verifyComplete();
+    }
+
+    @Test
+    void rerankingModelAdapterPreservesNullMetadataValues() {
+        var metadata = new LinkedHashMap<String, Object>();
+        metadata.put("nullable", null);
+        var providerMetadata = new LinkedHashMap<String, Object>();
+        providerMetadata.put("nullableProvider", null);
+        RerankingModel rerankingModel = request -> Mono.just(RerankResponse.builder()
+                .results(List.of(RerankResult.builder()
+                        .index(0)
+                        .score(0.9)
+                        .providerMetadata(providerMetadata)
+                        .build()))
+                .build());
+
+        StepVerifier.create(new RerankingModelRagSourceReranker(rerankingModel)
+                        .rerank(RagSourceRerankRequest.builder()
+                                .query("halo")
+                                .sources(List.of(RetrievedSource.builder()
+                                        .id("s1")
+                                        .content("one")
+                                        .metadata(metadata)
+                                        .build()))
+                                .build()))
+                .assertNext(sources -> assertThat(sources.getFirst().getMetadata())
+                        .containsEntry("nullable", null)
+                        .containsKey("rerankProviderMetadata"))
                 .verifyComplete();
     }
 

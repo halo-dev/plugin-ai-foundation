@@ -264,6 +264,46 @@ describe('useCompletion', () => {
     })
     scope.stop()
   })
+
+  it('ignores a superseded stream and keeps the latest loading state', async () => {
+    const firstGate = deferred<void>()
+    const secondGate = deferred<void>()
+    let call = 0
+    const fetch = async () => {
+      call += 1
+      const currentCall = call
+      return new Response(
+        gatedTextStream(
+          currentCall === 1 ? 'First' : 'Second',
+          currentCall === 1 ? firstGate.promise : secondGate.promise,
+          currentCall === 1 ? 'Stale' : '!',
+        ),
+      )
+    }
+
+    const scope = effectScope()
+    await scope.run(async () => {
+      const completion = useCompletion({ id: 'completion-concurrency-test', fetch })
+
+      const first = completion.complete('First prompt')
+      await waitFor(() => completion.completion.value === 'First')
+
+      const second = completion.complete('Second prompt')
+      await waitFor(() => completion.completion.value === 'Second')
+      expect(completion.isLoading.value).toBe(true)
+
+      firstGate.resolve()
+      await first
+      expect(completion.completion.value).toBe('Second')
+      expect(completion.isLoading.value).toBe(true)
+
+      secondGate.resolve()
+      await second
+      expect(completion.completion.value).toBe('Second!')
+      expect(completion.isLoading.value).toBe(false)
+    })
+    scope.stop()
+  })
 })
 
 describe('experimental_useObject', () => {
@@ -375,7 +415,107 @@ describe('experimental_useObject', () => {
     })
     scope.stop()
   })
+
+  it('updates text reactively while the object stream is still running', async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const fetch = async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(streamController) {
+            controller = streamController
+            streamController.enqueue(new TextEncoder().encode('{"title":'))
+          },
+        }),
+      )
+
+    const scope = effectScope()
+    await scope.run(async () => {
+      const object = experimental_useObject<{ title: string }>({
+        id: 'object-reactive-test',
+        fetch,
+        schema: {
+          type: 'object',
+          required: ['title'],
+          properties: { title: { type: 'string' } },
+        },
+      })
+
+      const submitting = object.submit('Summarize')
+      await waitFor(() => object.text.value === '{"title":')
+
+      controller.enqueue(new TextEncoder().encode('"Halo"}'))
+      controller.close()
+      await submitting
+
+      expect(object.text.value).toBe('{"title":"Halo"}')
+    })
+    scope.stop()
+  })
+
+  it('ignores a superseded object stream and finishes only the latest request', async () => {
+    const firstGate = deferred<void>()
+    const secondGate = deferred<void>()
+    const finishes: string[] = []
+    let call = 0
+    const fetch = async () => {
+      call += 1
+      const currentCall = call
+      return new Response(
+        gatedTextStream(
+          currentCall === 1 ? '{"title":"First"' : '{"title":"Second"',
+          currentCall === 1 ? firstGate.promise : secondGate.promise,
+          currentCall === 1 ? ',"count":1}' : ',"count":2}',
+        ),
+      )
+    }
+
+    const scope = effectScope()
+    await scope.run(async () => {
+      const object = experimental_useObject<{ title: string; count: number }>({
+        id: 'object-concurrency-test',
+        fetch,
+        onFinish: ({ text }) => finishes.push(text),
+        schema: {
+          type: 'object',
+          required: ['title', 'count'],
+          properties: { title: { type: 'string' }, count: { type: 'number' } },
+        },
+      })
+
+      const first = object.submit('First')
+      await waitFor(() => object.text.value === '{"title":"First"')
+
+      const second = object.submit('Second')
+      await waitFor(() => object.text.value === '{"title":"Second"')
+
+      firstGate.resolve()
+      await first
+      expect(object.text.value).toBe('{"title":"Second"')
+
+      secondGate.resolve()
+      await second
+      expect(object.object.value).toEqual({ title: 'Second', count: 2 })
+      expect(finishes).toEqual(['{"title":"Second","count":2}'])
+    })
+    scope.stop()
+  })
 })
+
+function gatedTextStream(
+  text: string,
+  gate: Promise<void>,
+  suffix: string,
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text))
+      void gate.then(() => {
+        controller.enqueue(new TextEncoder().encode(suffix))
+        controller.close()
+      })
+    },
+  })
+}
 
 function streamFromText(text: string): ReadableStream<Uint8Array> {
   return new ReadableStream({

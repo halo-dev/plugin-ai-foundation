@@ -13,7 +13,7 @@ vi.mock('@halo-dev/components', () => ({
   VEmpty: { template: '<div />' },
   VLoading: { template: '<div />' },
   VTag: { template: '<span><slot /></span>' },
-  VStatusDot: { props: ['text'], template: '<span>{{ text }}</span>' },
+  VStatusDot: { props: ['color', 'text'], template: '<span>{{ text }}</span>' },
 }))
 
 describe('Usage statistics regression tests', () => {

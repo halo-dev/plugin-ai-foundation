@@ -2,6 +2,9 @@
 import { aiConsoleApiClient } from '@/api'
 import type { AiModel } from '@/api/generated'
 import { AiModelSpecDiscoveryConfidenceEnum, AiModelSpecDiscoverySourceEnum } from '@/api/generated'
+import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
+import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
+import { QK_MODEL_PARAMETERS, QK_MODEL_PARAMETER_SOURCE } from '@/composables/use-model-parameters'
 import { QK_MODELS } from '@/composables/use-models-fetch'
 import { useProviderTypesFetch } from '@/composables/use-provider-types-fetch'
 import { useProvidersFetch } from '@/composables/use-providers-fetch'
@@ -123,6 +126,12 @@ const { mutate, isPending } = useMutation({
     Toast.success('模型编辑成功')
     modal.value?.close()
     queryClient.invalidateQueries({ queryKey: [QK_MODELS] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
+    queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
+    queryClient.invalidateQueries({
+      queryKey: [QK_MODEL_PARAMETER_SOURCE, props.model.metadata.name],
+    })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_PARAMETERS] })
   },
 })
 
@@ -152,7 +161,8 @@ function onSubmit(data: ModelFormState) {
     <template #footer>
       <VSpace>
         <VButton
-          type="secondary"
+          color="neutral"
+          variant="solid"
           :loading="isPending || form?.isSubmitting"
           @click="form?.submit()"
         >

@@ -9,12 +9,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.pf4j.PluginDescriptor;
 import org.pf4j.PluginManager;
@@ -547,6 +555,39 @@ class ModelConsoleEndpointTest {
                 .isEqualTo(409);
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/models",
+                "/models/gpt-4/test-chat/ui-message/stream",
+                "/models/gpt-4/test-completion/stream",
+                "/models/gpt-4/test-object/stream",
+                "/models/gpt-4/test-embedding",
+                "/models/gpt-4/test-rerank",
+                "/models/gpt-4/test-image-generation",
+                "/models/gpt-4/test-rag/ui-message/stream"
+            })
+    void post_emptyBody_returns400(String uri) {
+        webTestClient
+                .post()
+                .uri(uri)
+                .contentType(MediaType.APPLICATION_JSON)
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
+    void update_emptyBody_returns400() {
+        webTestClient
+                .put()
+                .uri("/models/gpt-4")
+                .contentType(MediaType.APPLICATION_JSON)
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
     // ---- update ----
 
     @Test
@@ -628,6 +669,48 @@ class ModelConsoleEndpointTest {
                 .exchange()
                 .expectStatus()
                 .isEqualTo(409);
+    }
+
+    @Test
+    void concurrentUpdatesWithSameProviderAndModelId_areSerialized() throws Exception {
+        var first = model("model-a", "openai-prod", "old-a");
+        var second = model("model-b", "openai-prod", "old-b");
+        var stored = new CopyOnWriteArrayList<>(List.of(first, second));
+        when(client.fetch(AiProvider.class, "openai-prod")).thenReturn(Mono.just(provider("openai-prod", "openai")));
+        when(client.fetch(AiModel.class, "model-a"))
+                .thenAnswer(invocation -> Mono.fromCallable(() -> findModel(stored, "model-a")));
+        when(client.fetch(AiModel.class, "model-b"))
+                .thenAnswer(invocation -> Mono.fromCallable(() -> findModel(stored, "model-b")));
+        when(client.listAll(eq(AiModel.class), any(), any()))
+                .thenAnswer(invocation ->
+                        Mono.delay(Duration.ofMillis(30)).thenMany(Flux.defer(() -> Flux.fromIterable(stored))));
+        when(client.update(any(AiModel.class))).thenAnswer(invocation -> {
+            var updated = (AiModel) invocation.getArgument(0);
+            return Mono.delay(Duration.ofMillis(30)).then(Mono.fromCallable(() -> {
+                stored.removeIf(existing -> existing.getMetadata()
+                        .getName()
+                        .equals(updated.getMetadata().getName()));
+                stored.add(updated);
+                return updated;
+            }));
+        });
+
+        var updateA = model("model-a", "openai-prod", "shared-id");
+        var updateB = model("model-b", "openai-prod", "shared-id");
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var firstStatus = CompletableFuture.supplyAsync(() -> updateModelStatus("model-a", updateA), executor);
+            var secondStatus = CompletableFuture.supplyAsync(() -> updateModelStatus("model-b", updateB), executor);
+
+            assertThat(List.of(firstStatus.get(10, TimeUnit.SECONDS), secondStatus.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        } finally {
+            executor.shutdownNow();
+        }
+        assertThat(stored.stream()
+                        .filter(model -> "shared-id".equals(model.getSpec().getModelId()))
+                        .count())
+                .isEqualTo(1);
     }
 
     @Test
@@ -1412,6 +1495,55 @@ class ModelConsoleEndpointTest {
         assertThat(request.getHeaders()).containsEntry("X-Test", "true");
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "99999999999999999999",
+                "0",
+                "-1",
+                "1024x-1",
+                "0x1024",
+                "1024x99999999999999999999",
+                "16385",
+                "1024x16385"
+            })
+    void testImageGeneration_rejectsInvalidSizeStrings(String size) {
+        var imageModel = mock(ImageGenerationModel.class);
+        when(aiModelService.imageGenerationModel("image-model")).thenReturn(Mono.just(imageModel));
+        when(imageModel.generateImage(any(GenerateImageRequest.class)))
+                .thenReturn(Mono.just(GenerateImageResult.builder()
+                        .images(List.of(GeneratedFile.base64("iVBORw0KGgo=", "image/png", "result.png")))
+                        .build()));
+
+        webTestClient
+                .post()
+                .uri("/models/image-model/test-image-generation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("prompt", "A Halo console", "size", size))
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
+    @Test
+    void testImageGeneration_rejectsOversizedDimensions() {
+        var imageModel = mock(ImageGenerationModel.class);
+        when(aiModelService.imageGenerationModel("image-model")).thenReturn(Mono.just(imageModel));
+        when(imageModel.generateImage(any(GenerateImageRequest.class)))
+                .thenReturn(Mono.just(GenerateImageResult.builder()
+                        .images(List.of(GeneratedFile.base64("iVBORw0KGgo=", "image/png", "result.png")))
+                        .build()));
+
+        webTestClient
+                .post()
+                .uri("/models/image-model/test-image-generation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("prompt", "A Halo console", "width", 16385))
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
     @Test
     void testRagUiMessageStream_streamsAnswerSourcesAndDiagnosticsWithoutRerank() {
         var languageModel = ragAwareLanguageModel("RAG answer");
@@ -1457,6 +1589,37 @@ class ModelConsoleEndpointTest {
         var captor = ArgumentCaptor.forClass(GenerateTextRequest.class);
         verify(languageModel).streamText(captor.capture());
         assertThat(captor.getValue().getMiddleware()).hasSize(1);
+    }
+
+    @Test
+    void testRagUiMessageStream_acceptsNullMetadataValues() {
+        var languageModel = ragAwareLanguageModel("RAG answer");
+        when(aiModelService.languageModel("gpt-4")).thenReturn(Mono.just(languageModel));
+        var metadata = new LinkedHashMap<String, Object>();
+        metadata.put("kind", "doc");
+        metadata.put("nullable", null);
+
+        webTestClient
+                .post()
+                .uri("/models/gpt-4/test-rag/ui-message/stream")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of(
+                        "query",
+                        "What is Halo AI Foundation?",
+                        "sources",
+                        List.of(Map.of(
+                                "id", "source-1",
+                                "content", "Halo AI Foundation provides shared AI runtime APIs.",
+                                "metadata", metadata)),
+                        "topN",
+                        1))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .consumeWith(response -> assertThat(response.getResponseBody())
+                        .contains("\"sourceId\":\"source-1\"")
+                        .contains("\"nullable\":null"));
     }
 
     @Test
@@ -1674,6 +1837,25 @@ class ModelConsoleEndpointTest {
         spec.setAdapterType(AdapterType.OPENAI_CHAT);
         m.setSpec(spec);
         return m;
+    }
+
+    private int updateModelStatus(String name, AiModel model) {
+        return webTestClient
+                .put()
+                .uri("/models/" + name)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(model)
+                .exchange()
+                .returnResult()
+                .getStatus()
+                .value();
+    }
+
+    private static AiModel findModel(List<AiModel> models, String name) {
+        return models.stream()
+                .filter(model -> name.equals(model.getMetadata().getName()))
+                .findFirst()
+                .orElseThrow();
     }
 
     private void stubCreate(AiModel model) {

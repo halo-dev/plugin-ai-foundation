@@ -6,6 +6,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 vi.mock('@/composables/use-model-parameters', () => ({
+  QK_MODEL_PARAMETERS: 'plugin:ai-foundation:model-parameters',
+  QK_MODEL_PARAMETER_SOURCE: 'plugin:ai-foundation:model-parameter-source',
   useModelParameters: () => ({ data: ref(undefined), isError: ref(false) }),
 }))
 

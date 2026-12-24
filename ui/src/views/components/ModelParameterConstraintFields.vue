@@ -43,10 +43,11 @@ function inheritedNumber(value?: number) {
 </script>
 
 <template>
-  <div class=":uno: grid gap-4 sm:grid-cols-2">
+  <div class=":uno: gap-4 grid sm:grid-cols-2">
     <div v-for="field in tokenFields" :key="field.key">
       <FormKit
         type="number"
+        number="integer"
         :name="`constraint_${field.key}`"
         :label="field.label"
         min="1"
@@ -61,6 +62,7 @@ function inheritedNumber(value?: number) {
       <div v-for="field in reasoningNumbers" :key="field.key">
         <FormKit
           type="number"
+          number="integer"
           :name="`constraint_reasoning_${field.key}`"
           :label="field.label"
           :min="field.min"

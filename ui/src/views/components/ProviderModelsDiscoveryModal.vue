@@ -10,6 +10,9 @@ import type {
   ModelSyncResult,
 } from '@/api/generated'
 import { ModelSyncOperationActionEnum, ModelSyncResultOutcomeEnum } from '@/api/generated'
+import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
+import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
+import { QK_MODEL_PARAMETERS, QK_MODEL_PARAMETER_SOURCE } from '@/composables/use-model-parameters'
 import {
   QK_MODELS,
   useDiscoverModelsFetch,
@@ -450,6 +453,10 @@ async function runSync(operations: ModelSyncOperation[]) {
     }
     await refetchModels()
     queryClient.invalidateQueries({ queryKey: [QK_MODELS] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
+    queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_PARAMETER_SOURCE] })
+    queryClient.invalidateQueries({ queryKey: [QK_MODEL_PARAMETERS] })
     resetSelectionToNewModels()
   } catch (error) {
     Toast.error('模型同步失败: ' + (error as Error).message)
@@ -508,20 +515,20 @@ onMounted(() => {
     :body-class="['!p-0']"
     @close="emit('close')"
   >
-    <div class=":uno: max-h-[72vh] min-h-0 flex flex-col bg-gray-50/60">
-      <div class=":uno: flex-none border-b border-gray-100 bg-white px-4 py-3">
+    <div class=":uno: bg-gray-50/60 flex flex-col max-h-[72vh] min-h-0">
+      <div class=":uno: px-4 py-3 border-b border-gray-100 bg-white flex-none">
         <div class=":uno: mb-3 flex flex-col gap-3 sm:flex-row sm:items-start">
-          <div class=":uno: min-w-0 flex-1">
+          <div class=":uno: flex-1 min-w-0">
             <div class=":uno: text-sm text-gray-950 font-semibold">
               {{ selectedProviderType?.displayName || provider.spec.providerType }}
             </div>
-            <div class=":uno: mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <div class=":uno: text-xs text-gray-500 mt-1 flex flex-wrap gap-2 items-center">
               <span>{{ resultText }}</span>
-              <span class=":uno: h-1 w-1 rounded-full bg-gray-300"></span>
+              <span class=":uno: rounded-full bg-gray-300 h-1 w-1"></span>
               <span>已选择 {{ selectedModelCount }} 个</span>
             </div>
           </div>
-          <div class=":uno: flex flex-wrap items-center gap-2">
+          <div class=":uno: flex flex-wrap gap-2 items-center">
             <VButton
               size="sm"
               @click="toggleFilteredSelection"
@@ -547,11 +554,11 @@ onMounted(() => {
         :disabled="isSyncing"
         @refresh="refreshCatalog"
       />
-      <div class=":uno: min-h-0 flex-1 overflow-y-auto">
+      <div class=":uno: flex-1 min-h-0 overflow-y-auto">
         <VLoading v-if="isLoading || isLoadingProviderTypes" />
         <div
           v-else-if="isProviderTypesError || !selectedProviderType"
-          class=":uno: flex flex-col items-center gap-3 px-4 py-12 text-sm text-gray-500"
+          class=":uno: text-sm text-gray-500 px-4 py-12 flex flex-col gap-3 items-center"
         >
           <span>无法加载供应商接口信息</span>
           <VButton size="sm" @click="refetchProviderTypes()">重试</VButton>
@@ -566,14 +573,14 @@ onMounted(() => {
           title="无匹配结果"
           message="未找到匹配的模型"
         />
-        <div v-else class=":uno: flex flex-col gap-3 p-3">
+        <div v-else class=":uno: p-3 flex flex-col gap-3">
           <section
             v-for="group in filteredModelGroups"
             :key="group.key"
-            class=":uno: overflow-hidden border border-gray-100 rounded-lg bg-white"
+            class=":uno: border border-gray-100 rounded-lg bg-white overflow-hidden"
           >
             <div
-              class=":uno: sticky top-0 z-1 flex items-center justify-between border-b border-gray-100 bg-gray-50/90 px-4 py-2.5 backdrop-blur"
+              class=":uno: px-4 py-2.5 border-b border-gray-100 bg-gray-50/90 flex items-center top-0 justify-between sticky z-1 backdrop-blur"
             >
               <div class=":uno: text-xs text-gray-900 font-medium">
                 {{ group.label }}
@@ -610,13 +617,13 @@ onMounted(() => {
                 <template #end>
                   <div
                     v-if="isNewDiscoveredModel(model)"
-                    class=":uno: max-w-[34rem] w-full flex flex-col items-stretch gap-2 sm:items-end"
+                    class=":uno: flex flex-col gap-2 max-w-[34rem] w-full items-stretch sm:items-end"
                     @click.stop
                   >
-                    <div class=":uno: flex flex-wrap items-center justify-end gap-2">
+                    <div class=":uno: flex flex-wrap gap-2 items-center justify-end">
                       <select
                         :value="profileFor(model).modelType"
-                        class=":uno: min-w-30 select-default"
+                        class=":uno: select-default min-w-30"
                         @change="setModelType(model, $event)"
                       >
                         <option
@@ -631,7 +638,7 @@ onMounted(() => {
                         v-if="adapterOptionsFor(model).length > 1"
                         :value="profileFor(model).adapterType || ''"
                         :aria-label="`${model.displayName || model.modelId} 调用接口`"
-                        class=":uno: min-w-36 select-default"
+                        class=":uno: select-default min-w-36"
                         @change="setAdapterType(model, $event)"
                       >
                         <option disabled value="">选择调用接口</option>
@@ -644,12 +651,12 @@ onMounted(() => {
                         </option>
                       </select>
                     </div>
-                    <div class=":uno: flex flex-wrap justify-end gap-1.5">
+                    <div class=":uno: flex flex-wrap gap-1.5 justify-end">
                       <button
                         v-for="item in featureOptionsFor(model)"
                         :key="item.value"
                         type="button"
-                        class=":uno: h-7 inline-flex items-center gap-1 border rounded-md px-2 text-xs transition"
+                        class=":uno: text-xs px-2 border rounded-md inline-flex gap-1 h-7 transition items-center"
                         :class="
                           isFeatureEnabled(model, item.value)
                             ? ':uno: border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
@@ -670,7 +677,7 @@ onMounted(() => {
                         capabilitySummaryLabels(model.capabilities).length ||
                         capabilitySourceLabels(model).length
                       "
-                      class=":uno: flex flex-wrap justify-end gap-1.5"
+                      class=":uno: flex flex-wrap gap-1.5 justify-end"
                     >
                       <VTag
                         v-for="capability in capabilitySummaryLabels(model.capabilities)"
@@ -681,7 +688,7 @@ onMounted(() => {
                       <span
                         v-for="source in capabilitySourceLabels(model)"
                         :key="source"
-                        class=":uno: h-6 inline-flex items-center rounded bg-gray-50 px-2 text-xs text-gray-500 leading-6"
+                        class=":uno: text-xs text-gray-500 leading-6 px-2 rounded bg-gray-50 inline-flex h-6 items-center"
                       >
                         {{ source }}
                       </span>
@@ -690,10 +697,10 @@ onMounted(() => {
                   </div>
                   <div
                     v-else
-                    class=":uno: max-w-[34rem] w-full flex flex-col items-stretch gap-2 sm:items-end"
+                    class=":uno: flex flex-col gap-2 max-w-[34rem] w-full items-stretch sm:items-end"
                     @click.stop
                   >
-                    <div class=":uno: flex flex-wrap items-center justify-end gap-1.5">
+                    <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end">
                       <VTag>
                         {{ syncStatusOf(model) === 'disabled' ? '本地已禁用' : '已存在' }}
                       </VTag>
@@ -709,12 +716,12 @@ onMounted(() => {
                     </div>
                     <div
                       v-if="model.differences?.length"
-                      class=":uno: border border-gray-100 rounded bg-gray-50/60 p-2 text-xs"
+                      class=":uno: text-xs p-2 border border-gray-100 rounded bg-gray-50/60"
                     >
                       <div
                         v-for="difference in model.differences"
                         :key="difference.field"
-                        class=":uno: flex flex-wrap items-center justify-end gap-1.5 py-0.5"
+                        class=":uno: py-0.5 flex flex-wrap gap-1.5 items-center justify-end"
                       >
                         <span class=":uno: text-gray-500">
                           {{ syncDifferenceLabel(difference.field) }}
@@ -744,7 +751,7 @@ onMounted(() => {
                         </span>
                         <span
                           v-if="!difference.applied"
-                          class=":uno: border border-amber-200 rounded bg-white px-1.5 py-0.5 text-[11px] text-amber-700"
+                          class=":uno: text-[11px] text-amber-700 px-1.5 py-0.5 border border-amber-200 rounded bg-white"
                         >
                           本地保留
                         </span>
@@ -758,14 +765,14 @@ onMounted(() => {
 
           <section
             v-if="filteredMissingModels.length"
-            class=":uno: overflow-hidden border border-amber-200 rounded-lg bg-amber-50/50"
+            class=":uno: border border-amber-200 rounded-lg bg-amber-50/50 overflow-hidden"
           >
             <div
-              class=":uno: flex items-center justify-between border-b border-amber-100 px-4 py-2.5"
+              class=":uno: px-4 py-2.5 border-b border-amber-100 flex items-center justify-between"
             >
               <div>
                 <div class=":uno: text-xs text-amber-900 font-medium">远端已消失</div>
-                <div class=":uno: mt-0.5 text-xs text-amber-700">
+                <div class=":uno: text-xs text-amber-700 mt-0.5">
                   供应商不再返回这些模型，本地模型不会被自动删除。
                 </div>
               </div>
@@ -780,7 +787,7 @@ onMounted(() => {
                   />
                 </template>
                 <template #end>
-                  <div class=":uno: flex flex-wrap items-center justify-end gap-1.5">
+                  <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end">
                     <VTag>本地保留</VTag>
                     <VTag>{{ model.enabled ? '已启用' : '已禁用' }}</VTag>
                   </div>
@@ -792,15 +799,16 @@ onMounted(() => {
       </div>
     </div>
     <template #footer>
-      <div class=":uno: w-full flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class=":uno: flex flex-col gap-3 w-full lg:flex-row lg:items-center lg:justify-between">
         <div class=":uno: text-sm text-gray-500">
           新增 {{ selectedNewModels.length }} · 待更新 {{ selectedUpdateModels.length }} · 可启用
           {{ selectedEnableModels.length }} · 可禁用 {{ selectedDisableModels.length }}
           <span v-if="selectedModelsNeedAdapter"> · 请为新增模型选择调用接口</span>
         </div>
-        <div class=":uno: flex flex-wrap items-center gap-2 sm:justify-end">
+        <div class=":uno: flex flex-wrap gap-2 items-center sm:justify-end">
           <VButton
-            type="secondary"
+            color="neutral"
+            variant="solid"
             @click="applySync"
             :loading="isSyncing"
             :disabled="
@@ -813,14 +821,16 @@ onMounted(() => {
             应用同步（{{ selectedNewModels.length + selectedUpdateModels.length }}）
           </VButton>
           <VButton
-            type="secondary"
+            color="neutral"
+            variant="solid"
             @click="changeEnabled(true)"
             :disabled="selectedEnableModels.length === 0 || isSyncing || isRefreshingCatalog"
           >
             启用 {{ selectedEnableModels.length }}
           </VButton>
           <VButton
-            type="secondary"
+            color="neutral"
+            variant="solid"
             @click="changeEnabled(false)"
             :disabled="selectedDisableModels.length === 0 || isSyncing || isRefreshingCatalog"
           >

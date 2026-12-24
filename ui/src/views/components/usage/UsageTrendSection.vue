@@ -86,8 +86,8 @@ function selectCategory(key: string) {
 
 <template>
   <div class=":uno: px-4 py-3">
-    <div class=":uno: mb-3 flex flex-wrap items-center gap-2">
-      <h3 class=":uno: mr-auto text-sm text-gray-950 font-semibold">用量趋势</h3>
+    <div class=":uno: mb-3 flex flex-wrap gap-2 items-center">
+      <h3 class=":uno: text-sm text-gray-950 font-semibold mr-auto">用量趋势</h3>
       <UsageSegmented
         :model-value="metric"
         aria-label="趋势指标"
@@ -119,11 +119,11 @@ function selectCategory(key: string) {
         "
       />
     </div>
-    <div v-if="failed" class=":uno: flex items-center gap-3 py-6 text-sm text-gray-500">
+    <div v-if="failed" class=":uno: text-sm text-gray-500 py-6 flex gap-3 items-center">
       趋势数据加载失败
       <VButton size="sm" @click="retry">重试</VButton>
     </div>
-    <div v-else class=":uno: grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_240px]">
+    <div v-else class=":uno: gap-4 grid min-w-0 items-start xl:grid-cols-[minmax(0,1fr)_240px]">
       <UsageStackedChart
         :points="trendsQuery.data.value"
         :categories="categories"

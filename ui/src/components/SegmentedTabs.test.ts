@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SegmentedTabs, { type Tab } from './SegmentedTabs.vue'
 
 const tabs: Tab[] = [
@@ -17,56 +17,49 @@ describe('SegmentedTabs', () => {
     document.body.innerHTML = ''
   })
 
-  it('renders accessible tabs and defaults to the first item', () => {
+  it('renders an accessible segmented control and defaults to the first item', () => {
     const wrapper = mountTabs({ ariaLabel: 'AI Foundation 页面导航' })
 
-    expect(wrapper.get('[role="tablist"]').attributes('aria-label')).toBe(
+    expect(wrapper.get('[role="radiogroup"]').attributes('aria-label')).toBe(
       'AI Foundation 页面导航',
     )
-    expect(wrapper.findAll('[role="tab"]')).toHaveLength(3)
-    expect(wrapper.findAll('[role="tab"]')[0]?.attributes('data-state')).toBe('active')
+    expect(wrapper.findAll('[role="radio"]')).toHaveLength(3)
+    expect(wrapper.findAll('[role="radio"]')[0]?.attributes('data-state')).toBe('checked')
   })
 
-  it('updates the controlled value when a tab is activated', async () => {
+  it('updates the controlled value when an option is activated', async () => {
     const wrapper = mountTabs({ modelValue: 'providers' })
 
-    await wrapper.findAll('[role="tab"]')[1]?.trigger('mousedown', {
-      button: 0,
-      ctrlKey: false,
-    })
+    await wrapper.findAll('[role="radio"]')[1]?.trigger('click')
     await flushPromises()
 
     expect(wrapper.emitted('update:modelValue')).toContainEqual(['models'])
-    expect(wrapper.findAll('[role="tab"]')[1]?.attributes('data-state')).toBe('active')
+    expect(wrapper.findAll('[role="radio"]')[1]?.attributes('data-state')).toBe('checked')
   })
 
   it('prevents activation when disabled', async () => {
     const wrapper = mountTabs({ disabled: true, modelValue: 'providers' })
-    const target = wrapper.findAll('[role="tab"]')[1]
+    const target = wrapper.findAll('[role="radio"]')[1]
 
     expect(target?.attributes('disabled')).toBeDefined()
-    await target?.trigger('mousedown', { button: 0, ctrlKey: false })
+    await target?.trigger('click')
 
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('moves focus with arrow keys and activates manually with Enter', async () => {
+  it('moves selection with arrow keys', async () => {
     const wrapper = mountTabs({ modelValue: 'providers' })
     await flushPromises()
-    const items = wrapper.findAll('[role="tab"]')
-    const firstTab = items[0]?.element as HTMLElement
+    const items = wrapper.findAll('[role="radio"]')
+    const firstOption = items[0]?.element as HTMLElement
 
-    firstTab.focus()
+    firstOption.focus()
     await items[0]?.trigger('keydown', { key: 'ArrowRight' })
-    await flushPromises()
 
-    expect(document.activeElement).toBe(items[1]?.element)
-    expect(items[0]?.attributes('data-state')).toBe('active')
-
-    await items[1]?.trigger('keydown', { key: 'Enter' })
-    await flushPromises()
-
-    expect(wrapper.emitted('update:modelValue')).toContainEqual(['models'])
+    await vi.waitFor(() => {
+      expect(wrapper.emitted('update:modelValue')).toContainEqual(['models'])
+    })
+    expect(items[1]?.attributes('data-state')).toBe('checked')
   })
 })
 

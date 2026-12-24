@@ -11,6 +11,7 @@ import {
   useUsageHeatmapTrends,
   useUsageSummary,
 } from '@/composables/use-usage-statistics'
+import { USAGE_FAILED_STATUS_VALUE } from '@/utils/usage'
 import UsageCallTable from '@/views/components/usage/UsageCallTable.vue'
 import UsageFilterBar from '@/views/components/usage/UsageFilterBar.vue'
 import UsageHealthAlert from '@/views/components/usage/UsageHealthAlert.vue'
@@ -112,7 +113,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class=":uno: usage-page :uno: flex flex-col gap-3 p-2">
+  <div class=":uno: usage-page flex flex-col gap-3">
     <UsageHealthAlert :health="healthQuery.data.value" :error="healthQuery.isError.value" />
 
     <VCard :body-class="['!p-0']">
@@ -136,7 +137,7 @@ onBeforeUnmount(() => {
       <div class=":uno: border-t border-gray-100">
         <div
           v-if="summaryQuery.isError.value"
-          class=":uno: flex items-center gap-3 px-4 py-4 text-sm text-gray-500"
+          class=":uno: text-sm text-gray-500 px-4 py-4 flex gap-3 items-center"
         >
           汇总数据加载失败
           <VButton size="sm" @click="summaryQuery.refetch()">重试</VButton>
@@ -144,7 +145,7 @@ onBeforeUnmount(() => {
         <UsageKpiStrip
           v-else
           :summary="summaryQuery.data.value"
-          @filter-failed="filters.applyChange({ status: 'FAILED' })"
+          @filter-failed="filters.applyChange({ status: USAGE_FAILED_STATUS_VALUE })"
         />
       </div>
     </VCard>
@@ -152,7 +153,7 @@ onBeforeUnmount(() => {
     <VAlert
       v-if="!filters.valid.value"
       :closable="false"
-      type="warning"
+      color="warning"
       title="提示"
       description="开始日期需早于结束日期。"
       role="status"
@@ -170,7 +171,7 @@ onBeforeUnmount(() => {
     <VCard :body-class="['!p-0']">
       <div
         v-if="heatmapQuery.isError.value"
-        class=":uno: flex items-center gap-3 px-4 py-4 text-sm text-gray-500"
+        class=":uno: text-sm text-gray-500 px-4 py-4 flex gap-3 items-center"
       >
         热力图数据加载失败
         <VButton size="sm" @click="heatmapQuery.refetch()">重试</VButton>
@@ -184,7 +185,7 @@ onBeforeUnmount(() => {
     </VCard>
 
     <VCard :body-class="['!p-0']">
-      <div class=":uno: flex flex-wrap items-center gap-2 px-4 py-3">
+      <div class=":uno: px-4 py-3 flex flex-wrap gap-2 items-center">
         <h3 class=":uno: text-sm text-gray-950 font-semibold">调用明细</h3>
       </div>
       <UsageCallTable
@@ -207,9 +208,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.usage-page {
-  width: 100%;
-  max-width: 1600px;
-  margin-inline: auto;
+@layer halo-plugins.ai-foundation {
+  .usage-page {
+    width: 100%;
+    max-width: 1600px;
+    margin-inline: auto;
+  }
 }
 </style>

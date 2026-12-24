@@ -1,5 +1,7 @@
 package run.halo.aifoundation.tool;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder;
@@ -40,6 +42,6 @@ public class ToolInputDeltaContext {
     }
 
     private static Map<String, Object> immutableMap(Map<String, Object> source) {
-        return source == null || source.isEmpty() ? Map.of() : Map.copyOf(source);
+        return source == null || source.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(source));
     }
 }

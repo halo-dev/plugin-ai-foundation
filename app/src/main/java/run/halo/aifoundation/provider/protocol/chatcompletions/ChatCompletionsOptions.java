@@ -739,8 +739,9 @@ public class ChatCompletionsOptions implements ToolCallingChatOptions {
             topP = that.topP != null ? that.topP : topP;
             toolCallbacks = that.toolCallbacks != null ? that.toolCallbacks : toolCallbacks;
             toolStrict = that.toolStrict != null ? that.toolStrict : toolStrict;
-            toolContext = that.toolContext != null ? that.toolContext : toolContext;
+            toolContext = that.toolContext != null ? merge(toolContext, that.toolContext) : toolContext;
             baseUrl = that.baseUrl != null ? that.baseUrl : baseUrl;
+            endpointPath = that.endpointPath != null ? that.endpointPath : endpointPath;
             apiKey = that.apiKey != null ? that.apiKey : apiKey;
             deploymentName = that.deploymentName != null ? that.deploymentName : deploymentName;
             timeout = that.timeout != null ? that.timeout : timeout;

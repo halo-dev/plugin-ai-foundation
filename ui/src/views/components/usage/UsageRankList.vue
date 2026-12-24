@@ -120,7 +120,7 @@ function entryShare(entry: UsageRankEntry) {
 </script>
 
 <template>
-  <div class=":uno: min-w-0 flex flex-col gap-2" role="list" aria-label="维度排行">
+  <div class=":uno: flex flex-col gap-2 min-w-0" role="list" aria-label="维度排行">
     <button
       v-for="entry in entries"
       :key="entry.key || '__unknown__'"
@@ -170,13 +170,14 @@ function entryShare(entry: UsageRankEntry) {
         缺失用量 {{ entry.missing }} 次 · 部分上报 {{ entry.partial }} 次
       </span>
     </button>
-    <p v-if="!entries.length" class=":uno: py-6 text-center text-xs text-gray-400">
+    <p v-if="!entries.length" class=":uno: text-xs text-gray-400 py-6 text-center">
       当前筛选条件下暂无数据
     </p>
   </div>
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .usage-rank {
   display: flex;
   flex-direction: column;
@@ -194,7 +195,7 @@ function entryShare(entry: UsageRankEntry) {
 }
 .usage-rank:hover:not(.is-static),
 .usage-rank:focus-visible {
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
   outline: none;
 }
 .usage-rank.is-dimmed {
@@ -222,21 +223,21 @@ function entryShare(entry: UsageRankEntry) {
   white-space: nowrap;
   font-size: 12px;
   font-weight: 500;
-  color: #111827;
+  color: var(--ui-color-foreground);
 }
 .usage-rank-value {
   margin-left: auto;
   flex: none;
   font-size: 12px;
   font-weight: 600;
-  color: #111827;
+  color: var(--ui-color-foreground);
   font-variant-numeric: tabular-nums;
 }
 .usage-rank-bar {
   display: block;
   height: 4px;
   border-radius: 2px;
-  background: #f3f4f6;
+  background: var(--ui-color-surface-muted);
   overflow: hidden;
 }
 .usage-rank-bar i {
@@ -246,10 +247,11 @@ function entryShare(entry: UsageRankEntry) {
 }
 .usage-rank-sub {
   font-size: 11px;
-  color: #6b7280;
+  color: var(--ui-color-foreground-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
 }
 </style>

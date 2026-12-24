@@ -12,7 +12,7 @@ import {
   VEmpty,
   VLoading,
   VStatusDot,
-  type StatusDotState,
+  type StatusDotColor,
 } from '@halo-dev/components'
 import { utils } from '@halo-dev/ui-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -67,19 +67,19 @@ function handleDelete() {
   })
 }
 
-const STATUS_DOT_MAP: Record<AiProviderStatusPhaseEnum, { label: string; state: StatusDotState }> =
+const STATUS_DOT_MAP: Record<AiProviderStatusPhaseEnum, { label: string; color: StatusDotColor }> =
   {
     [AiProviderStatusPhaseEnum.Unknown]: {
       label: '未知',
-      state: 'default',
+      color: 'neutral',
     },
     [AiProviderStatusPhaseEnum.Ok]: {
       label: '正常',
-      state: 'success',
+      color: 'success',
     },
     [AiProviderStatusPhaseEnum.Error]: {
       label: '异常',
-      state: 'error',
+      color: 'danger',
     },
   }
 
@@ -139,20 +139,20 @@ const testConnectivityMutation = useMutation({
   <div v-else class=":uno: space-y-4">
     <VCard :body-class="['!p-0']">
       <template #header>
-        <div class=":uno: w-full flex flex-col gap-3 px-4 py-3 xl:flex-row xl:items-center">
-          <div class=":uno: min-w-0 flex-1">
-            <div class=":uno: min-w-0 flex flex-wrap items-center gap-2">
-              <img :src="providerType?.iconUrl ?? undefined" class=":uno: size-5 flex-none" />
-              <h2 class=":uno: min-w-0 truncate text-base text-gray-950 font-semibold">
+        <div class=":uno: px-4 py-3 flex flex-col gap-3 w-full xl:flex-row xl:items-center">
+          <div class=":uno: flex-1 min-w-0">
+            <div class=":uno: flex flex-wrap gap-2 min-w-0 items-center">
+              <img :src="providerType?.iconUrl ?? undefined" class=":uno: flex-none size-5" />
+              <h2 class=":uno: text-base text-gray-950 font-semibold min-w-0 truncate">
                 {{ provider.spec.displayName }}
               </h2>
             </div>
-            <div class=":uno: truncate text-xs text-gray-500">
+            <div class=":uno: text-xs text-gray-500 truncate">
               {{ providerType?.displayName || provider.spec.providerType }} /
               {{ provider.metadata.name }}
             </div>
           </div>
-          <div class=":uno: flex flex-wrap items-center gap-2 xl:justify-end">
+          <div class=":uno: flex flex-wrap gap-2 items-center xl:justify-end">
             <ProviderEnableSwitch :provider="provider" />
             <VButton
               size="sm"
@@ -170,7 +170,7 @@ const testConnectivityMutation = useMutation({
               </template>
               编辑
             </VButton>
-            <VButton type="danger" size="sm" @click="handleDelete" ghost>
+            <VButton color="danger" variant="ghost" size="sm" @click="handleDelete">
               <template #icon>
                 <MingcuteDelete2Line />
               </template>
@@ -180,54 +180,54 @@ const testConnectivityMutation = useMutation({
         </div>
       </template>
 
-      <div class=":uno: divide-y divide-gray-100">
-        <div class=":uno: grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div class=":uno: divide-gray-100 divide-y">
+        <div class=":uno: px-4 py-4 gap-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           <div class=":uno: min-w-0 space-y-1">
             <div class=":uno: text-xs text-gray-500 font-medium">状态</div>
             <div>
               <VStatusDot
                 v-if="testConnectivityMutation.isPending.value"
-                state="warning"
+                color="warning"
                 text="检查中..."
                 animate
               />
-              <VStatusDot v-else :state="statusDot.state" :text="statusDot.label" />
+              <VStatusDot v-else :color="statusDot.color" :text="statusDot.label" />
             </div>
           </div>
           <div class=":uno: min-w-0 space-y-1">
             <div class=":uno: text-xs text-gray-500 font-medium">上次检查</div>
-            <div class=":uno: truncate text-sm text-gray-950 font-semibold">
+            <div class=":uno: text-sm text-gray-950 font-semibold truncate">
               {{ lastCheckedAtText }}
             </div>
           </div>
           <div class=":uno: min-w-0 space-y-1">
             <div class=":uno: text-xs text-gray-500 font-medium">凭据状态</div>
-            <div class=":uno: break-all text-sm text-gray-950 font-semibold">
+            <div class=":uno: text-sm text-gray-950 font-semibold break-all">
               {{ credentialStatusText }}
             </div>
           </div>
           <div class=":uno: min-w-0 space-y-1">
             <div class=":uno: text-xs text-gray-500 font-medium">代理</div>
-            <div class=":uno: break-all text-sm text-gray-950 font-semibold">
+            <div class=":uno: text-sm text-gray-950 font-semibold break-all">
               {{ proxyText }}
             </div>
           </div>
         </div>
 
-        <div class=":uno: grid grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[12rem_1fr]">
+        <div class=":uno: px-4 py-4 gap-4 grid grid-cols-1 lg:grid-cols-[12rem_1fr]">
           <div class=":uno: text-xs text-gray-500 font-medium">Base URL</div>
-          <div class=":uno: min-w-0 break-all text-xs text-gray-700 font-mono">
+          <div class=":uno: text-xs text-gray-700 font-mono min-w-0 break-all">
             {{ baseUrlText }}
           </div>
         </div>
 
         <div
           v-if="provider.status?.message"
-          class=":uno: grid grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[12rem_1fr]"
+          class=":uno: px-4 py-4 gap-4 grid grid-cols-1 lg:grid-cols-[12rem_1fr]"
         >
           <div class=":uno: text-xs text-gray-500 font-medium">状态信息</div>
           <div class=":uno: min-w-0">
-            <VStatusDot :state="statusDot.state" :text="provider.status.message" />
+            <VStatusDot :color="statusDot.color" :text="provider.status.message" />
           </div>
         </div>
       </div>

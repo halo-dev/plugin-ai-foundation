@@ -99,10 +99,10 @@ function resultSummary(key: number) {
 </script>
 
 <template>
-  <div ref="panel" class=":uno: decision-test-panel min-h-0 flex-1 overflow-y-auto bg-white">
-    <section class=":uno: border-b border-slate-200 px-4 py-4 sm:px-6">
-      <div class=":uno: mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div class=":uno: flex flex-wrap items-center gap-4">
+  <div ref="panel" class=":uno: decision-test-panel bg-white flex-1 min-h-0 overflow-y-auto">
+    <section class=":uno: px-4 py-4 border-b border-slate-200 sm:px-6">
+      <div class=":uno: mb-3 flex flex-wrap gap-3 items-center justify-between">
+        <div class=":uno: flex flex-wrap gap-4 items-center">
           <h2 class=":uno: text-sm text-slate-900 font-semibold">待判断内容</h2>
           <SegmentedTabs
             :tabs="formatTabs"
@@ -116,7 +116,8 @@ function resultSummary(key: number) {
         <VButton v-if="isLoading" size="sm" @click="emit('cancel')">取消运行</VButton>
         <VButton
           v-else
-          type="secondary"
+          color="neutral"
+          variant="solid"
           size="sm"
           :disabled="disabled || !stateText.trim() || !questions.length"
           @click="emit('run')"
@@ -143,7 +144,7 @@ function resultSummary(key: number) {
           type="button"
           :aria-label="inputExpanded ? '收起内容编辑区' : '展开内容编辑区'"
           :aria-expanded="inputExpanded"
-          class=":uno: absolute right-2 top-2 h-7 w-7 flex items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-500"
+          class=":uno: text-slate-500 rounded flex h-7 w-7 items-center right-2 top-2 justify-center absolute hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-500 hover:bg-slate-100"
           @click="inputExpanded = !inputExpanded"
         >
           <RiContractUpDownLine v-if="inputExpanded" class=":uno: size-4" />
@@ -155,14 +156,14 @@ function resultSummary(key: number) {
     <div
       v-if="error"
       role="alert"
-      class=":uno: mx-4 mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 sm:mx-6"
+      class=":uno: text-sm text-red-700 mx-4 mt-4 px-3 py-2 rounded-md bg-red-50 sm:mx-6"
     >
       {{ error }}
     </div>
     <div
       v-else-if="isResultStale"
       role="status"
-      class=":uno: px-4 pt-3 text-xs text-amber-700 sm:px-6"
+      class=":uno: text-xs text-amber-700 px-4 pt-3 sm:px-6"
     >
       输入或问题已修改，当前显示上次运行的结果。
     </div>
@@ -174,11 +175,11 @@ function resultSummary(key: number) {
       class=":uno: decision-workspace"
     >
       <aside class=":uno: decision-question-list">
-        <div class=":uno: mb-3 flex items-center justify-between gap-2">
+        <div class=":uno: mb-3 flex gap-2 items-center justify-between">
           <h2 class=":uno: text-sm text-slate-900 font-semibold">问题</h2>
           <VButton
             size="sm"
-            ghost
+            variant="ghost"
             :disabled="isLoading"
             aria-label="添加问题"
             @click="emit('addQuestion')"
@@ -195,28 +196,28 @@ function resultSummary(key: number) {
             :aria-label="`问题 ${index + 1}：${question.id || '未命名'}`"
             class=":uno: decision-question-tab"
           >
-            <span class=":uno: min-w-0 flex-1 text-left">
-              <span class=":uno: block truncate text-sm font-medium">{{
+            <span class=":uno: text-left flex-1 min-w-0">
+              <span class=":uno: text-sm font-medium block truncate">{{
                 question.id || '未命名问题'
               }}</span>
-              <span class=":uno: mt-1 block text-xs text-slate-500">{{ typeLabel(question) }}</span>
+              <span class=":uno: text-xs text-slate-500 mt-1 block">{{ typeLabel(question) }}</span>
             </span>
-            <span v-if="resultSummary(question.key)" class=":uno: shrink-0 text-xs tabular-nums">
+            <span v-if="resultSummary(question.key)" class=":uno: text-xs shrink-0 tabular-nums">
               {{ resultSummary(question.key) }}
             </span>
           </TabsTrigger>
         </TabsList>
-        <p v-if="!questions.length" class=":uno: py-4 text-sm text-slate-500">还没有问题</p>
+        <p v-if="!questions.length" class=":uno: text-sm text-slate-500 py-4">还没有问题</p>
       </aside>
 
       <TabsContent
         v-if="selectedQuestion"
         :key="selectedQuestion.key"
         :value="selectedKey"
-        class=":uno: decision-question-detail min-w-0 outline-none"
+        class=":uno: decision-question-detail outline-none min-w-0"
       >
         <section class=":uno: decision-editor min-w-0" aria-label="问题配置">
-          <h2 class=":uno: mb-4 text-sm text-slate-900 font-semibold">问题配置</h2>
+          <h2 class=":uno: text-sm text-slate-900 font-semibold mb-4">问题配置</h2>
           <DecisionQuestionEditor
             :key="selectedQuestion.key"
             :question="selectedQuestion"
@@ -227,14 +228,14 @@ function resultSummary(key: number) {
           />
         </section>
         <section class=":uno: decision-result min-w-0" aria-label="判断结果" :aria-busy="isLoading">
-          <h2 class=":uno: mb-4 text-sm text-slate-900 font-semibold">
+          <h2 class=":uno: text-sm text-slate-900 font-semibold mb-4">
             {{ isResultStale ? '上次结果' : '判断结果' }}
           </h2>
           <p v-if="isLoading" role="status" class=":uno: text-sm text-slate-500">
             正在判断全部问题…
           </p>
           <template v-else-if="selectedAnswer">
-            <p v-if="isResultStale" class=":uno: mb-3 break-all text-xs text-slate-500">
+            <p v-if="isResultStale" class=":uno: text-xs text-slate-500 mb-3 break-all">
               {{ submittedQuestion?.id }}
             </p>
             <DecisionResults :answer="selectedAnswer" :question="submittedQuestion" />
@@ -250,14 +251,14 @@ function resultSummary(key: number) {
           </p>
         </section>
       </TabsContent>
-      <div v-else class=":uno: px-6 py-12 text-sm text-slate-500">
+      <div v-else class=":uno: text-sm text-slate-500 px-6 py-12">
         添加一个问题，开始配置判断条件。
       </div>
     </TabsRoot>
 
     <footer
       v-if="result && (result.model || result.usage?.inputTokens != null || result.usage?.outputTokens != null)"
-      class=":uno: flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:px-6"
+      class=":uno: text-xs text-slate-500 px-4 py-3 border-t border-slate-200 flex flex-wrap gap-x-5 gap-y-1 items-center sm:px-6"
     >
       <span v-if="result.model" class=":uno: min-w-0 break-all">{{ result.model }}</span>
       <span v-if="result.usage?.inputTokens != null"
@@ -271,6 +272,7 @@ function resultSummary(key: number) {
 </template>
 
 <style scoped>
+@layer halo-plugins.ai-foundation {
 .decision-test-panel {
   container: decision-panel / inline-size;
 }
@@ -283,7 +285,7 @@ function resultSummary(key: number) {
 
 .decision-question-list {
   padding: 1.25rem 1rem;
-  border-right: 1px solid #e2e8f0;
+  border-right: 1px solid var(--ui-color-border);
 }
 
 .decision-question-tab {
@@ -294,7 +296,7 @@ function resultSummary(key: number) {
   min-width: 0;
   padding: 0.75rem;
   border-radius: 0.5rem;
-  color: #475569;
+  color: var(--ui-color-foreground-secondary);
   background: transparent;
   transition:
     background-color 150ms ease,
@@ -303,18 +305,18 @@ function resultSummary(key: number) {
 }
 
 .decision-question-tab:hover {
-  background: #f8fafc;
-  color: #1e293b;
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-foreground);
 }
 
 .decision-question-tab[data-state='active'] {
-  background: #f1f5f9;
-  box-shadow: inset 0 0 0 1px #e2e8f0;
-  color: #0f172a;
+  background: var(--ui-color-surface-muted);
+  box-shadow: inset 0 0 0 1px var(--ui-color-border);
+  color: var(--ui-color-foreground);
 }
 
 .decision-question-tab:focus-visible {
-  outline: 2px solid #64748b;
+  outline: 2px solid var(--ui-color-ring);
   outline-offset: 2px;
 }
 
@@ -329,7 +331,7 @@ function resultSummary(key: number) {
 }
 
 .decision-result {
-  border-left: 1px solid #e2e8f0;
+  border-left: 1px solid var(--ui-color-border);
 }
 
 .decision-test-panel :deep(.formkit-outer) {
@@ -348,7 +350,7 @@ function resultSummary(key: number) {
 .decision-test-panel :deep(.formkit-label) {
   font-size: 0.875rem;
   line-height: 1.25rem;
-  color: #334155;
+  color: var(--ui-color-foreground-secondary);
 }
 
 @container decision-panel (max-width: 960px) {
@@ -357,7 +359,7 @@ function resultSummary(key: number) {
   }
 
   .decision-result {
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--ui-color-border);
     border-left: 0;
   }
 }
@@ -369,12 +371,13 @@ function resultSummary(key: number) {
 
   .decision-question-list {
     border-right: 0;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--ui-color-border);
   }
 
   .decision-editor,
   .decision-result {
     padding: 1rem;
   }
+}
 }
 </style>
