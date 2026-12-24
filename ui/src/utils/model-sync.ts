@@ -69,6 +69,14 @@ const DIFFERENCE_LABELS: Record<string, string> = {
   'capabilities.imageGeneration.sizes': '图片尺寸',
   'capabilities.imageGeneration.aspectRatios': '宽高比',
   'capabilities.imageGeneration.outputMediaTypes': '输出媒体类型',
+  catalogMatch: '能力目录来源',
+  'catalogParameters.constraints.contextTokens': '上下文上限',
+  'catalogParameters.constraints.inputTokens': '输入 Token 上限',
+  'catalogParameters.constraints.outputTokens': '输出 Token 上限',
+  'catalogParameters.constraints': '目录参数约束',
+  'catalogParameters.mappings': '目录参数映射',
+  'catalogParameters.featureEvidence': '供应商特性依据',
+  'catalogParameters.binding': '目录参数绑定',
 }
 
 export function syncDifferenceLabel(field?: string) {

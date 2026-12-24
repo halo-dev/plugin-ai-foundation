@@ -72,6 +72,12 @@ class ProviderModelSyncService {
         if (modelId == null || modelId.isBlank()) {
             return Mono.just(failure(operation, "modelId is required"));
         }
+        if (hasText(operation.modelId()) && !Objects.equals(operation.modelId(), modelId)) {
+            return Mono.just(failure(
+                    operation,
+                    "Operation modelId '" + operation.modelId() + "' does not match model spec.modelId '" + modelId
+                            + "'"));
+        }
         return modelValidator
                 .validate(model)
                 .then(assertUnique(providerName, modelId, null))
@@ -86,15 +92,42 @@ class ProviderModelSyncService {
     }
 
     private Mono<ModelSyncResult> update(String providerName, ModelSyncOperation operation) {
-        if (operation.discoveredModel() == null) {
+        var remote = operation.discoveredModel();
+        if (remote == null) {
             return Mono.just(result(operation, null, ModelSyncOutcome.SKIPPED, "缺少远端模型信息"));
         }
+        if (!hasText(remote.modelId())) {
+            return Mono.just(failure(operation, "discoveredModel.modelId is required"));
+        }
+        if (hasText(operation.modelId()) && !Objects.equals(operation.modelId(), remote.modelId())) {
+            return Mono.just(failure(
+                    operation,
+                    "Operation modelId '" + operation.modelId() + "' does not match discoveredModel.modelId '"
+                            + remote.modelId() + "'"));
+        }
         return findSaved(providerName, operation).flatMap(saved -> {
-            if (!isSyncable(saved)) {
-                return Mono.just(
-                        result(operation, saved.getMetadata().getName(), ModelSyncOutcome.SKIPPED, "模型为手动配置，已保留本地设置"));
+            var savedModelId = saved.getSpec().getModelId();
+            var savedName =
+                    saved.getMetadata() == null ? null : saved.getMetadata().getName();
+            if (!Objects.equals(remote.modelId(), savedModelId)) {
+                return Mono.just(failure(
+                        operation,
+                        "Discovered modelId '" + remote.modelId() + "' does not match saved model '" + savedName + "' ("
+                                + savedModelId + ")"));
             }
-            applyRemoteProfile(saved, operation.discoveredModel());
+            if (remote.catalogParameters() != null
+                    && hasText(remote.catalogParameters().getModelId())
+                    && !Objects.equals(remote.catalogParameters().getModelId(), savedModelId)) {
+                return Mono.just(failure(
+                        operation,
+                        "Catalog parameters modelId '"
+                                + remote.catalogParameters().getModelId() + "' does not match saved model '" + savedName
+                                + "' (" + savedModelId + ")"));
+            }
+            if (!isSyncable(saved)) {
+                return Mono.just(result(operation, savedName, ModelSyncOutcome.SKIPPED, "模型为手动配置，已保留本地设置"));
+            }
+            applyRemoteProfile(saved, remote);
             return modelValidator
                     .validate(saved)
                     .then(client.update(saved))
@@ -172,21 +205,29 @@ class ProviderModelSyncService {
                 .language(sources.getLanguage())
                 .imageGeneration(sources.getImageGeneration())
                 .build();
-        if (!isManual(sources, CapabilityDomain.DECISION)
-                && remote.capabilities().getDecision() != null) {
-            merged.setDecision(remote.capabilities().getDecision());
-            mergedSources.setDecision(remoteSource(remote, CapabilityDomain.DECISION, sources.getDecision()));
+        if (!isManual(sources, CapabilityDomain.DECISION)) {
+            var remoteDecision = remote.capabilities().getDecision();
+            merged.setDecision(remoteDecision);
+            mergedSources.setDecision(
+                    remoteDecision == null
+                            ? CapabilitySource.UNKNOWN
+                            : remoteSource(remote, CapabilityDomain.DECISION, sources.getDecision()));
         }
-        if (!isManual(sources, CapabilityDomain.LANGUAGE)
-                && remote.capabilities().getLanguage() != null) {
-            merged.setLanguage(remote.capabilities().getLanguage());
-            mergedSources.setLanguage(remoteSource(remote, CapabilityDomain.LANGUAGE, sources.getLanguage()));
+        if (!isManual(sources, CapabilityDomain.LANGUAGE)) {
+            var remoteLanguage = remote.capabilities().getLanguage();
+            merged.setLanguage(remoteLanguage);
+            mergedSources.setLanguage(
+                    remoteLanguage == null
+                            ? CapabilitySource.UNKNOWN
+                            : remoteSource(remote, CapabilityDomain.LANGUAGE, sources.getLanguage()));
         }
-        if (!isManual(sources, CapabilityDomain.IMAGE_GENERATION)
-                && remote.capabilities().getImageGeneration() != null) {
-            merged.setImageGeneration(remote.capabilities().getImageGeneration());
+        if (!isManual(sources, CapabilityDomain.IMAGE_GENERATION)) {
+            var remoteImage = remote.capabilities().getImageGeneration();
+            merged.setImageGeneration(remoteImage);
             mergedSources.setImageGeneration(
-                    remoteSource(remote, CapabilityDomain.IMAGE_GENERATION, sources.getImageGeneration()));
+                    remoteImage == null
+                            ? CapabilitySource.UNKNOWN
+                            : remoteSource(remote, CapabilityDomain.IMAGE_GENERATION, sources.getImageGeneration()));
         }
         merged.setSources(mergedSources);
         spec.setCapabilities(merged);
@@ -229,7 +270,8 @@ class ProviderModelSyncService {
             return client.fetch(AiModel.class, name)
                     .switchIfEmpty(
                             Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Model not found: " + name)))
-                    .flatMap(saved -> ensureProvider(saved, providerName));
+                    .flatMap(saved -> ensureProvider(saved, providerName))
+                    .flatMap(saved -> ensureOperationModelId(saved, operation.modelId()));
         }
         var modelId = operation.modelId();
         if (modelId == null || modelId.isBlank()) {
@@ -237,6 +279,26 @@ class ProviderModelSyncService {
                     new ResponseStatusException(HttpStatus.BAD_REQUEST, "localModelName or modelId is required"));
         }
         return findSavedByModelId(providerName, modelId);
+    }
+
+    private static Mono<AiModel> ensureOperationModelId(AiModel saved, @Nullable String operationModelId) {
+        if (!hasText(operationModelId)) {
+            return Mono.just(saved);
+        }
+        var savedModelId = saved.getSpec() == null ? null : saved.getSpec().getModelId();
+        if (!Objects.equals(operationModelId, savedModelId)) {
+            var savedName =
+                    saved.getMetadata() == null ? null : saved.getMetadata().getName();
+            return Mono.error(new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Operation modelId '" + operationModelId + "' does not match saved model '" + savedName + "' ("
+                            + savedModelId + ")"));
+        }
+        return Mono.just(saved);
+    }
+
+    private static boolean hasText(@Nullable String value) {
+        return value != null && !value.isBlank();
     }
 
     private Mono<AiModel> findSavedByModelId(String providerName, String modelId) {

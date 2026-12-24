@@ -494,4 +494,44 @@ describe('discovery sync state', () => {
     })
     wrapper.unmount()
   })
+
+  it('displays catalog parameter differences with Chinese labels and enables sync', async () => {
+    models.value = {
+      models: [
+        model('catalog-updated', ['tool-call'], {
+          syncStatus: 'existing',
+          localModelName: 'saved-catalog-updated',
+          localEnabled: true,
+          differences: [
+            {
+              field: 'catalogParameters.constraints.outputTokens',
+              localValue: '4096',
+              remoteValue: '16384',
+              applied: true,
+            },
+          ],
+        }),
+      ],
+    }
+    const wrapper = mountDiscovery()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('输出 Token 上限')
+    expect(wrapper.text()).toContain('4096')
+    expect(wrapper.text()).toContain('16384')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    const applyButton = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '应用同步（1）')
+    expect(applyButton).toBeDefined()
+    expect(applyButton?.attributes('disabled')).toBeUndefined()
+    await applyButton!.trigger('click')
+    await flushPromises()
+
+    const operations = syncOperations()
+    expect(operations).toHaveLength(1)
+    expect(operations[0].action).toBe('update')
+    expect(operations[0].localModelName).toBe('saved-catalog-updated')
+    wrapper.unmount()
+  })
 })

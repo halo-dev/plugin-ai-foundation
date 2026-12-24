@@ -19,12 +19,14 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import run.halo.aifoundation.capability.CapabilitySource;
+import run.halo.aifoundation.capability.ImageGenerationCapability;
 import run.halo.aifoundation.capability.LanguageCapability;
 import run.halo.aifoundation.capability.ModelCapabilities;
 import run.halo.aifoundation.capability.ModelCapabilitySources;
 import run.halo.aifoundation.extension.AiModel;
 import run.halo.aifoundation.extension.ModelParameterConstraints;
 import run.halo.aifoundation.extension.ModelParameterMappings;
+import run.halo.aifoundation.extension.ModelParameterProfile;
 import run.halo.aifoundation.provider.support.AdapterType;
 import run.halo.aifoundation.provider.support.DiscoveryConfidence;
 import run.halo.aifoundation.provider.support.DiscoverySource;
@@ -235,6 +237,202 @@ class ProviderModelSyncServiceTest {
         assertThat(response.results().get(0).outcome()).isEqualTo(ModelSyncOutcome.FAILED);
         assertThat(response.results().get(0).message()).isEqualTo("Model not found");
         assertThat(response.results().get(1).outcome()).isEqualTo(ModelSyncOutcome.ENABLED);
+    }
+
+    @Test
+    void updateClearsOmittedNonManualCapabilityDomainAndLeavesZeroAppliedDifferences() {
+        var saved = savedModel("openai-prod", "gpt-4");
+        saved.getMetadata().setName("saved-gpt-4");
+        var localSources = ModelCapabilitySources.builder()
+                .language(CapabilitySource.REMOTE)
+                .imageGeneration(CapabilitySource.REMOTE)
+                .build();
+        saved.getSpec()
+                .setCapabilities(ModelCapabilities.builder()
+                        .language(LanguageCapability.builder().imageInput(true).build())
+                        .imageGeneration(ImageGenerationCapability.builder()
+                                .textToImage(true)
+                                .build())
+                        .sources(localSources)
+                        .build());
+        saved.getSpec().setCapabilitySources(localSources);
+        when(client.fetch(AiModel.class, "saved-gpt-4")).thenReturn(Mono.just(saved));
+
+        var remote = discovered(
+                "gpt-4",
+                ModelType.LANGUAGE,
+                AdapterType.OPENAI_CHAT,
+                List.of(ModelFeature.STREAMING),
+                ModelCapabilities.builder()
+                        .language(LanguageCapability.builder().imageInput(true).build())
+                        .build(),
+                ModelCapabilitySources.builder()
+                        .language(CapabilitySource.REMOTE)
+                        .build());
+
+        var analyzer = new ProviderModelSyncAnalyzer();
+        var beforeSync = analyzer.analyze(List.of(remote), List.of(saved));
+        assertThat(beforeSync.models().get(0).differences()).anySatisfy(diff -> {
+            assertThat(diff.field()).isEqualTo("capabilities.imageGeneration.textToImage");
+            assertThat(diff.applied()).isTrue();
+        });
+
+        var response = service.sync(
+                        "openai-prod",
+                        new ModelSyncRequest(List.of(
+                                new ModelSyncOperation(ModelSyncAction.UPDATE, "gpt-4", "saved-gpt-4", null, remote))))
+                .block();
+
+        assertThat(response.results().get(0).outcome()).isEqualTo(ModelSyncOutcome.UPDATED);
+        assertThat(saved.getSpec().getCapabilities().getImageGeneration()).isNull();
+        assertThat(saved.getSpec().getCapabilitySources().getImageGeneration()).isEqualTo(CapabilitySource.UNKNOWN);
+        assertThat(saved.getSpec().getCapabilities().getLanguage().getImageInput())
+                .isTrue();
+
+        var afterSync = analyzer.analyze(List.of(remote), List.of(saved));
+        assertThat(afterSync.models().get(0).differences()).noneMatch(ModelSyncDifference::applied);
+    }
+
+    @Test
+    void updatePreservesManualCapabilityDomainWhenOmittedByRemote() {
+        var saved = savedModel("openai-prod", "gpt-4");
+        saved.getMetadata().setName("saved-gpt-4");
+        var localSources = ModelCapabilitySources.builder()
+                .language(CapabilitySource.REMOTE)
+                .imageGeneration(CapabilitySource.MANUAL)
+                .build();
+        saved.getSpec()
+                .setCapabilities(ModelCapabilities.builder()
+                        .language(LanguageCapability.builder().imageInput(false).build())
+                        .imageGeneration(ImageGenerationCapability.builder()
+                                .textToImage(true)
+                                .build())
+                        .sources(localSources)
+                        .build());
+        saved.getSpec().setCapabilitySources(localSources);
+        when(client.fetch(AiModel.class, "saved-gpt-4")).thenReturn(Mono.just(saved));
+
+        var remote = discovered(
+                "gpt-4",
+                ModelType.LANGUAGE,
+                AdapterType.OPENAI_CHAT,
+                List.of(ModelFeature.STREAMING),
+                ModelCapabilities.builder()
+                        .language(LanguageCapability.builder().imageInput(true).build())
+                        .build(),
+                ModelCapabilitySources.builder()
+                        .language(CapabilitySource.REMOTE)
+                        .build());
+
+        var response = service.sync(
+                        "openai-prod",
+                        new ModelSyncRequest(List.of(
+                                new ModelSyncOperation(ModelSyncAction.UPDATE, "gpt-4", "saved-gpt-4", null, remote))))
+                .block();
+
+        assertThat(response.results().get(0).outcome()).isEqualTo(ModelSyncOutcome.UPDATED);
+        assertThat(saved.getSpec().getCapabilities().getImageGeneration().getTextToImage())
+                .isTrue();
+        assertThat(saved.getSpec().getCapabilitySources().getImageGeneration()).isEqualTo(CapabilitySource.MANUAL);
+        assertThat(saved.getSpec().getCapabilities().getLanguage().getImageInput())
+                .isTrue();
+    }
+
+    @Test
+    void updateFailsWhenDiscoveredModelIdDoesNotMatchSavedModel() {
+        var saved = savedModel("openai-prod", "gpt-4");
+        saved.getMetadata().setName("saved-gpt-4");
+        when(client.fetch(AiModel.class, "saved-gpt-4")).thenReturn(Mono.just(saved));
+
+        var otherRemote = discovered("other-model", ModelType.EMBEDDING, AdapterType.OPENAI_EMBEDDING, List.of());
+
+        var response = service.sync(
+                        "openai-prod",
+                        new ModelSyncRequest(List.of(new ModelSyncOperation(
+                                ModelSyncAction.UPDATE, null, "saved-gpt-4", null, otherRemote))))
+                .block();
+
+        assertThat(response.results().get(0).outcome()).isEqualTo(ModelSyncOutcome.FAILED);
+        assertThat(response.results().get(0).message()).contains("other-model").contains("gpt-4");
+        verify(client, never()).update(any(AiModel.class));
+        assertThat(saved.getSpec().getModelType()).isEqualTo(ModelType.LANGUAGE);
+    }
+
+    @Test
+    void updateFailsWhenOperationModelIdDiffersFromDiscoveredModelId() {
+        var otherRemote = discovered("other-model", ModelType.EMBEDDING, AdapterType.OPENAI_EMBEDDING, List.of());
+
+        var response = service.sync(
+                        "openai-prod",
+                        new ModelSyncRequest(List.of(new ModelSyncOperation(
+                                ModelSyncAction.UPDATE, "gpt-4", "saved-gpt-4", null, otherRemote))))
+                .block();
+
+        assertThat(response.results().get(0).outcome()).isEqualTo(ModelSyncOutcome.FAILED);
+        assertThat(response.results().get(0).message()).contains("gpt-4").contains("other-model");
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void updateFailsWhenCatalogParametersModelIdDoesNotMatchSavedModel() {
+        var saved = savedModel("openai-prod", "gpt-4");
+        saved.getMetadata().setName("saved-gpt-4");
+        when(client.fetch(AiModel.class, "saved-gpt-4")).thenReturn(Mono.just(saved));
+
+        var wrongProfile = new ModelParameterProfile();
+        wrongProfile.setModelId("other-model");
+        var remote = new DiscoveredModelItem(
+                "gpt-4",
+                "gpt-4",
+                "",
+                ModelType.LANGUAGE,
+                List.of(ModelFeature.STREAMING),
+                DiscoverySource.REMOTE,
+                DiscoveryConfidence.HIGH,
+                AdapterType.OPENAI_CHAT,
+                null,
+                null,
+                null,
+                wrongProfile,
+                null,
+                null,
+                null,
+                null,
+                true,
+                List.of());
+
+        var response = service.sync(
+                        "openai-prod",
+                        new ModelSyncRequest(List.of(
+                                new ModelSyncOperation(ModelSyncAction.UPDATE, "gpt-4", "saved-gpt-4", null, remote))))
+                .block();
+
+        assertThat(response.results().get(0).outcome()).isEqualTo(ModelSyncOutcome.FAILED);
+        assertThat(response.results().get(0).message()).contains("other-model").contains("gpt-4");
+        verify(client, never()).update(any(AiModel.class));
+    }
+
+    @Test
+    void createAndEnableFailWhenOperationModelIdDoesNotMatchModel() {
+        var model = savedModel("openai-prod", "gpt-4");
+        model.getMetadata().setName("saved-gpt-4");
+        when(client.fetch(AiModel.class, "saved-gpt-4")).thenReturn(Mono.just(model));
+
+        var response = service.sync(
+                        "openai-prod",
+                        new ModelSyncRequest(List.of(
+                                new ModelSyncOperation(ModelSyncAction.CREATE, "other-model", null, model, null),
+                                new ModelSyncOperation(
+                                        ModelSyncAction.ENABLE, "other-model", "saved-gpt-4", null, null))))
+                .block();
+
+        assertThat(response.results()).hasSize(2);
+        assertThat(response.results().get(0).outcome()).isEqualTo(ModelSyncOutcome.FAILED);
+        assertThat(response.results().get(0).message()).contains("other-model").contains("gpt-4");
+        assertThat(response.results().get(1).outcome()).isEqualTo(ModelSyncOutcome.FAILED);
+        assertThat(response.results().get(1).message()).contains("other-model").contains("gpt-4");
+        verify(client, never()).create(any(AiModel.class));
+        verify(client, never()).update(any(AiModel.class));
     }
 
     private static AiModel savedModel(String providerName, String modelId) {
