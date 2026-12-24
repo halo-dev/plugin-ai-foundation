@@ -378,7 +378,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
           {{ message.content }}
         </div>
         <div
-          v-else
+          v-else-if="message.role === 'assistant'"
           class=":uno: ai-markdown break-words"
           :class="{ ':uno: text-slate-400': !message.content && message.state === 'streaming' }"
           v-html="
@@ -463,7 +463,7 @@ function filePreviewUrl(file: WorkbenchFileReference) {
 
       <div
         v-if="message.role === 'assistant' && message.state !== 'streaming'"
-        class=":uno: mt-1 opacity-0 flex gap-0.5 transition-opacity duration-150 items-center group-hover:opacity-100"
+        class=":uno: mt-1 opacity-0 flex gap-0.5 transition-opacity duration-150 items-center focus-within:opacity-100 group-hover:opacity-100"
       >
         <button
           type="button"

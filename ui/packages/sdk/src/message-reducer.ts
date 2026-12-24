@@ -426,9 +426,9 @@ function finishTerminal(
 ): UIMessageStreamTerminal {
   return {
     ...terminal,
-    finishReason: chunk.finishReason,
-    rawFinishReason: chunk.rawFinishReason,
-    usage: chunk.usage,
+    finishReason: chunk.finishReason ?? terminal.finishReason,
+    rawFinishReason: chunk.rawFinishReason ?? terminal.rawFinishReason,
+    usage: chunk.usage ?? terminal.usage,
   }
 }
 

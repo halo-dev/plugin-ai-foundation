@@ -93,7 +93,7 @@ defineProps<{
           <div class=":uno: mt-2 rounded-full bg-slate-200 h-1.5 w-full overflow-hidden">
             <div
               class=":uno: rounded-full bg-teal-600 h-full transition-all"
-              :style="{ width: `${Math.min(result.firstPairSimilarity * 100, 100)}%` }"
+              :style="{ width: `${Math.max(0, Math.min(result.firstPairSimilarity * 100, 100))}%` }"
             />
           </div>
         </div>

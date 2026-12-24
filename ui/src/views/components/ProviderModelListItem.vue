@@ -2,6 +2,9 @@
 import { aiConsoleApiClient } from '@/api'
 import type { AiModel } from '@/api/generated'
 import ModelBadgeGroup from '@/components/ModelBadgeGroup.vue'
+import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
+import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
+import { QK_MODEL_PARAMETER_SOURCE } from '@/composables/use-model-parameters'
 import { QK_MODELS } from '@/composables/use-models-fetch'
 import { AI_FOUNDATION_ROUTE_NAMES } from '@/routes'
 import { isEnabledTestableModel } from '@/utils/model-test-workbench'
@@ -74,7 +77,12 @@ function handleDelete() {
         name: props.model.metadata.name,
       })
       Toast.success('模型删除成功')
-      queryClient.invalidateQueries({ queryKey: [QK_MODELS, props.model.spec.providerName] })
+      queryClient.invalidateQueries({ queryKey: [QK_MODELS] })
+      queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
+      queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
+      queryClient.invalidateQueries({
+        queryKey: [QK_MODEL_PARAMETER_SOURCE, props.model.metadata.name],
+      })
     },
   })
 }
