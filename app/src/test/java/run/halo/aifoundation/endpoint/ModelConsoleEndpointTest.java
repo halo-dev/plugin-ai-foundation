@@ -1868,6 +1868,68 @@ class ModelConsoleEndpointTest {
         when(client.create(any(AiModel.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
     }
 
+    @Test
+    void batchOperateModels_enablesDisablesAndDeletesWithPartialFailureReporting() {
+        var m1 = model("m1", "openai-prod", "gpt-4");
+        m1.getSpec().setEnabled(true);
+        var m2 = model("m2", "openai-prod", "gpt-4o");
+        m2.getSpec().setEnabled(true);
+
+        when(client.fetch(AiModel.class, "m1")).thenReturn(Mono.just(m1));
+        when(client.fetch(AiModel.class, "m2")).thenReturn(Mono.just(m2));
+        when(client.fetch(AiModel.class, "missing")).thenReturn(Mono.empty());
+        when(client.update(any(AiModel.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(client.delete(m1)).thenReturn(Mono.just(m1));
+
+        webTestClient
+                .post()
+                .uri("/models/batch")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ModelBatchActionRequest(ModelBatchAction.DISABLE, List.of("m1", "missing")))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.action")
+                .isEqualTo("disable")
+                .jsonPath("$.succeeded[0]")
+                .isEqualTo("m1")
+                .jsonPath("$.failed[0].name")
+                .isEqualTo("missing");
+
+        assertThat(m1.getSpec().isEnabled()).isFalse();
+
+        webTestClient
+                .post()
+                .uri("/models/batch")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ModelBatchActionRequest(ModelBatchAction.DELETE, List.of("m1")))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.action")
+                .isEqualTo("delete")
+                .jsonPath("$.succeeded[0]")
+                .isEqualTo("m1")
+                .jsonPath("$.failed.length()")
+                .isEqualTo(0);
+
+        verify(client).delete(m1);
+    }
+
+    @Test
+    void batchOperateModels_emptyNames_returns400() {
+        webTestClient
+                .post()
+                .uri("/models/batch")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ModelBatchActionRequest(ModelBatchAction.DELETE, List.of()))
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
     private ModelParameterMappings.Selection template(String id) {
         var selection = new ModelParameterMappings.Selection();
         selection.setMode(ModelParameterMappings.Mode.TEMPLATE);

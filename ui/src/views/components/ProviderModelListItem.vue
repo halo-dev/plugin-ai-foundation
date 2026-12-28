@@ -26,6 +26,12 @@ import ModelEnableSwitch from './ModelEnableSwitch.vue'
 
 const props = defineProps<{
   model: AiModel
+  selectable?: boolean
+  selected?: boolean
+}>()
+
+const emit = defineEmits<{
+  (event: 'toggle-select', name: string): void
 }>()
 
 const queryClient = useQueryClient()
@@ -88,7 +94,15 @@ function handleDelete() {
 }
 </script>
 <template>
-  <VEntity>
+  <VEntity :is-selected="selected">
+    <template v-if="selectable" #checkbox>
+      <input
+        type="checkbox"
+        :checked="selected"
+        @click.stop
+        @change="emit('toggle-select', model.metadata.name)"
+      />
+    </template>
     <template #start>
       <VEntityField :title="model.spec.displayName" :description="modelDescription" />
     </template>

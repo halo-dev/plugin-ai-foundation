@@ -10,8 +10,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -31,6 +31,7 @@ import run.halo.aifoundation.provider.mapping.ParameterMappingValidator;
 import run.halo.aifoundation.provider.support.ProviderClientCache;
 import run.halo.aifoundation.provider.support.SecretResolver;
 import run.halo.aifoundation.provider.support.UriReferencePolicy;
+import run.halo.aifoundation.setting.DefaultModelSlotStore;
 import run.halo.app.core.extension.endpoint.CustomEndpoint;
 import run.halo.app.extension.GroupVersion;
 import run.halo.app.extension.ListOptions;
@@ -40,7 +41,6 @@ import run.halo.app.extension.router.selector.SelectorUtil;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class ProviderConsoleEndpoint implements CustomEndpoint {
 
     private static final UriReferencePolicy ABSOLUTE_ENDPOINT_REFERENCES =
@@ -50,8 +50,60 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
     private final ProviderClientCache providerClientCache;
     private final SecretResolver secretResolver;
     private final ParameterMappingValidator parameterMappingValidator;
-    private final ModelCatalogEnricher catalogEnricher;
     private final ModelsDevCatalogService catalogService;
+    private final ProviderModelSyncService providerModelSyncService;
+
+    @Autowired
+    public ProviderConsoleEndpoint(
+            ReactiveExtensionClient client,
+            ProviderClientCache providerClientCache,
+            SecretResolver secretResolver,
+            ParameterMappingValidator parameterMappingValidator,
+            ModelsDevCatalogService catalogService,
+            ProviderModelSyncService providerModelSyncService) {
+        this.client = client;
+        this.providerClientCache = providerClientCache;
+        this.secretResolver = secretResolver;
+        this.parameterMappingValidator = parameterMappingValidator;
+        this.catalogService = catalogService;
+        this.providerModelSyncService = providerModelSyncService;
+    }
+
+    ProviderConsoleEndpoint(
+            ReactiveExtensionClient client,
+            ProviderClientCache providerClientCache,
+            SecretResolver secretResolver,
+            ParameterMappingValidator parameterMappingValidator,
+            ModelCatalogEnricher catalogEnricher,
+            ModelsDevCatalogService catalogService) {
+        this(
+                client,
+                providerClientCache,
+                secretResolver,
+                parameterMappingValidator,
+                catalogService,
+                new ProviderModelSyncService(
+                        client,
+                        secretResolver,
+                        catalogEnricher,
+                        catalogService,
+                        new DefaultModelSlotStore(client, null) {
+                            @Override
+                            public Mono<run.halo.aifoundation.setting.DefaultModelSlots> get() {
+                                return Mono.just(new run.halo.aifoundation.setting.DefaultModelSlots());
+                            }
+                        },
+                        new ModelDiscoverySyncPlanner(new ModelSyncMerger()),
+                        new ModelSyncMerger(),
+                        new AiModelWriteService(
+                                client,
+                                new ModelConsoleModelValidator(
+                                        client,
+                                        providerClientCache,
+                                        parameterMappingValidator,
+                                        new run.halo.aifoundation.provider.mapping
+                                                .EffectiveParameterMappingResolver()))));
+    }
 
     @Override
     public RouterFunction<ServerResponse> endpoint() {
@@ -141,6 +193,22 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
                                         .implementation(String.class)
                                         .required(true))
                                 .response(responseBuilder().implementation(ProviderModelDiscoveryResponse.class)))
+                .POST(
+                        "providers/{name}/models/sync",
+                        this::syncProviderModels,
+                        builder -> builder.operationId("SyncProviderModels")
+                                .description("Synchronize discovered models and missing local models for a provider.")
+                                .tag(tag)
+                                .parameter(parameterBuilder()
+                                        .name("name")
+                                        .in(ParameterIn.PATH)
+                                        .description("Provider name")
+                                        .implementation(String.class)
+                                        .required(true))
+                                .requestBody(requestBodyBuilder()
+                                        .required(true)
+                                        .implementation(ProviderModelsSyncRequest.class))
+                                .response(responseBuilder().implementation(ProviderModelsSyncResponse.class)))
                 .POST(
                         "providers/{name}/connectivity",
                         this::testConnectivity,
@@ -328,44 +396,32 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
         return client.fetch(AiProvider.class, name)
                 .switchIfEmpty(
                         Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found: " + name)))
-                .flatMap(provider -> resolveProviderType(provider).flatMap(providerType -> {
-                    var secretName = provider.getSpec().getApiKeySecretName();
-                    return secretResolver
-                            .resolveApiKey(secretName)
-                            .flatMap(apiKey -> discoverModelsViaProviderType(provider, providerType, apiKey));
-                }));
-    }
-
-    private Mono<ServerResponse> discoverModelsViaProviderType(
-            AiProvider provider, AiProviderType providerType, String apiKey) {
-        var providerName = provider.getMetadata().getName();
-        return providerType
-                .discoverModels(provider, apiKey)
-                .map(models -> catalogEnricher.enrich(provider, providerType, models))
-                .map(models -> models.stream()
-                        .map(dm -> new DiscoveredModelItem(
-                                dm.modelId(),
-                                dm.displayName(),
-                                "",
-                                dm.modelType(),
-                                dm.features().stream().toList(),
-                                dm.source(),
-                                dm.confidence(),
-                                dm.adapterType() != null
-                                        ? dm.adapterType()
-                                        : providerType.recommendAdapterType(dm).orElse(null),
-                                dm.capabilities(),
-                                dm.capabilitySources(),
-                                dm.catalogMatch(),
-                                dm.catalogParameters()))
-                        .toList())
-                .flatMap(models -> {
-                    log.info("Discovered {} models for provider {}", models.size(), providerName);
+                .flatMap(provider -> resolveProviderType(provider)
+                        .flatMap(providerType -> providerModelSyncService.discoverWithSync(provider, providerType)))
+                .flatMap(response -> {
+                    log.info(
+                            "Discovered {} models ({} missing locally) for provider {}",
+                            response.models().size(),
+                            response.missingModels().size(),
+                            name);
                     return ServerResponse.ok()
                             .contentType(MediaType.APPLICATION_JSON)
-                            .bodyValue(
-                                    new ProviderModelDiscoveryResponse(providerName, models, catalogService.status()));
+                            .bodyValue(response);
                 });
+    }
+
+    private Mono<ServerResponse> syncProviderModels(ServerRequest request) {
+        var name = request.pathVariable("name");
+        return requireBody(request.bodyToMono(ProviderModelsSyncRequest.class))
+                .flatMap(body -> client.fetch(AiProvider.class, name)
+                        .switchIfEmpty(Mono.error(
+                                new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found: " + name)))
+                        .flatMap(provider -> resolveProviderType(provider)
+                                .flatMap(providerType ->
+                                        providerModelSyncService.syncModels(provider, providerType, body))))
+                .flatMap(response -> ServerResponse.ok()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(response));
     }
 
     private Mono<ServerResponse> testConnectivity(ServerRequest request) {

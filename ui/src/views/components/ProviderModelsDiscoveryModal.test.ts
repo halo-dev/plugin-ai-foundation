@@ -1,18 +1,24 @@
 import { aiConsoleApiClient } from '@/api'
 import type {
   AiProvider,
+  MissingLocalModelItem,
   ModelCatalogStatus,
   ModelParameterConstraints,
   ProviderTypeInfo,
 } from '@/api/generated'
 import type { DiscoveredModel } from '@/composables/use-models-fetch'
 import { featureConstraints, featuresWithConstraints } from '@/utils/model-feature-support'
+import { Dialog } from '@halo-dev/components'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { ref } from 'vue'
 import ProviderModelsDiscoveryModal from './ProviderModelsDiscoveryModal.vue'
 
-const models = ref<{ models: DiscoveredModel[] }>({ models: [] })
+const discoveryData = ref<{
+  models: DiscoveredModel[]
+  missingModels?: MissingLocalModelItem[]
+  catalog?: ModelCatalogStatus
+}>({ models: [] })
 const refetchModels = vi.fn()
 const providerTypes = ref<ProviderTypeInfo[]>([])
 const catalogStatus = ref<ModelCatalogStatus>({ available: true })
@@ -20,14 +26,15 @@ const isLoadingModels = ref(false)
 
 vi.mock('@/api', () => ({
   aiConsoleApiClient: {
-    provider: { refreshModelCatalog: vi.fn() },
+    provider: { refreshModelCatalog: vi.fn(), syncProviderModels: vi.fn() },
     model: { createModel: vi.fn(), updateModel: vi.fn() },
   },
 }))
 vi.mock('@/composables/use-models-fetch', () => ({
   QK_MODELS: 'models',
+  QK_DISCOVERED_MODELS: 'discovered-models',
   useDiscoverModelsFetch: () => ({
-    data: models,
+    data: discoveryData,
     isLoading: isLoadingModels,
     refetch: refetchModels,
   }),
@@ -42,28 +49,31 @@ vi.mock('@/composables/use-provider-types-fetch', () => ({
 }))
 vi.mock('@tanstack/vue-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }))
 vi.mock('@/utils/focus', () => ({ setFocus: vi.fn() }))
-vi.mock('@halo-dev/components', () => {
-  const container = defineComponent({
+vi.mock('@halo-dev/components', async () => {
+  const { defineComponent: def, h: render } = await import('vue')
+  const container = def({
     setup(_, { slots, expose }) {
       expose({ close: vi.fn() })
       return () =>
-        h(
+        render(
           'div',
           Object.values(slots).flatMap((slot) => slot?.()),
         )
     },
   })
   return {
-    Toast: { warning: vi.fn(), success: vi.fn() },
-    VButton: defineComponent({
+    Dialog: { warning: vi.fn() },
+    Toast: { warning: vi.fn(), success: vi.fn(), error: vi.fn() },
+    VAlert: container,
+    VButton: def({
       props: ['disabled', 'loading'],
       setup:
         (props, { slots }) =>
         () =>
-          h('button', { disabled: props.disabled }, slots.default?.()),
+          render('button', { disabled: props.disabled }, slots.default?.()),
     }),
-    IconInformation: defineComponent({ template: '<svg />' }),
-    IconRefreshLine: defineComponent({ template: '<svg />' }),
+    IconInformation: def({ template: '<svg />' }),
+    IconRefreshLine: def({ template: '<svg />' }),
     VEmpty: container,
     VEntity: container,
     VEntityContainer: container,
@@ -82,7 +92,11 @@ const tooltipStub = {
   },
 }
 
-function model(id: string, features: DiscoveredModel['features']): DiscoveredModel {
+function model(
+  id: string,
+  features: DiscoveredModel['features'],
+  overrides: Partial<DiscoveredModel> = {},
+): DiscoveredModel {
   return {
     modelId: id,
     displayName: id,
@@ -92,6 +106,8 @@ function model(id: string, features: DiscoveredModel['features']): DiscoveredMod
     features,
     source: 'rule',
     confidence: 'medium',
+    syncStatus: 'new',
+    ...overrides,
   }
 }
 
@@ -108,12 +124,15 @@ function mountDiscovery() {
   })
 }
 
-describe('discovery catalog refresh', () => {
+describe('discovery catalog refresh and sync workflow', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     catalogStatus.value = { available: true }
     isLoadingModels.value = false
-    models.value = { models: [model('edited', ['tool-call']), model('untouched', ['tool-call'])] }
+    discoveryData.value = {
+      models: [model('edited', ['tool-call']), model('untouched', ['tool-call'])],
+      missingModels: [],
+    }
     providerTypes.value = [
       {
         providerType: 'openai',
@@ -131,18 +150,30 @@ describe('discovery catalog refresh', () => {
     vi.mocked(aiConsoleApiClient.provider.refreshModelCatalog).mockResolvedValue({
       data: { available: true },
     } as never)
-    vi.mocked(aiConsoleApiClient.model.createModel).mockResolvedValue({} as never)
+    vi.mocked(aiConsoleApiClient.provider.syncProviderModels).mockResolvedValue({
+      data: {
+        providerName: 'openai-prod',
+        created: ['m1', 'm2'],
+        updated: [],
+        enabled: [],
+        disabled: [],
+        deleted: [],
+        skipped: [],
+        failed: [],
+      },
+    } as never)
     refetchModels.mockImplementation(async () => {
-      models.value = {
+      discoveryData.value = {
         models: [model('edited', ['tool-call', 'reasoning']), model('untouched', ['reasoning'])],
+        missingModels: [],
       }
     })
   })
 
-  it('updates untouched recommendations, preserves manual deselection, and imports only on request', async () => {
+  it('updates untouched recommendations, preserves manual deselection, and syncs only on request', async () => {
     const wrapper = mountDiscovery()
     const buttons = (label: string) =>
-      wrapper.findAll('button').filter((button) => button.text() === label)
+      wrapper.findAll('button').filter((button) => button.text().trim() === label)
     await wrapper.findAll('input[type="checkbox"]')[0].setValue(true)
     await wrapper.findAll('input[type="checkbox"]')[1].setValue(true)
     await buttons('工具调用')[0].trigger('click')
@@ -152,22 +183,17 @@ describe('discovery catalog refresh', () => {
     expect(buttons('工具调用')[0].attributes('aria-pressed')).toBe('false')
     expect(buttons('推理')[0].attributes('aria-pressed')).toBe('true')
     expect(buttons('推理')[1].attributes('aria-pressed')).toBe('true')
-    expect(aiConsoleApiClient.model.createModel).not.toHaveBeenCalled()
-    expect(aiConsoleApiClient.model.updateModel).not.toHaveBeenCalled()
+    expect(aiConsoleApiClient.provider.syncProviderModels).not.toHaveBeenCalled()
 
-    await buttons('导入 2 个模型')[0].trigger('click')
+    await buttons('执行同步 (2)')[0].trigger('click')
     await flushPromises()
-    expect(aiConsoleApiClient.model.createModel).toHaveBeenCalledTimes(2)
-    expect(
-      vi.mocked(aiConsoleApiClient.model.createModel).mock.calls[0][0].aiModel.spec.features,
-    ).toEqual(['reasoning'])
-    expect(
-      vi.mocked(aiConsoleApiClient.model.createModel).mock.calls[0][0].aiModel.spec
-        .parameterConstraints,
-    ).toEqual({ toolCalling: false })
-    expect(
-      vi.mocked(aiConsoleApiClient.model.createModel).mock.calls[1][0].aiModel.spec.features,
-    ).toEqual(['reasoning'])
+    expect(aiConsoleApiClient.provider.syncProviderModels).toHaveBeenCalledTimes(1)
+    const payload = vi.mocked(aiConsoleApiClient.provider.syncProviderModels).mock.calls[0][0]
+      .providerModelsSyncRequest
+    expect(payload.create).toHaveLength(2)
+    expect(payload.create![0].features).toEqual(['reasoning'])
+    expect(payload.create![0].parameterConstraints).toEqual({ toolCalling: false })
+    expect(payload.create![1].features).toEqual(['reasoning'])
     wrapper.unmount()
   })
 
@@ -181,32 +207,37 @@ describe('discovery catalog refresh', () => {
     isLoadingModels.value = false
     await flushPromises()
     expect(refetchModels).toHaveBeenCalledTimes(1)
-    expect(aiConsoleApiClient.model.createModel).not.toHaveBeenCalled()
-    expect(aiConsoleApiClient.model.updateModel).not.toHaveBeenCalled()
+    expect(aiConsoleApiClient.provider.syncProviderModels).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
   it('keeps a deliberate choice after toggling back to the original recommendation', async () => {
-    models.value = { models: [model('edited', ['tool-call'])] }
+    discoveryData.value = { models: [model('edited', ['tool-call'])], missingModels: [] }
     refetchModels.mockImplementation(async () => {
-      models.value = { models: [model('edited', ['tool-call', 'reasoning'])] }
+      discoveryData.value = {
+        models: [model('edited', ['tool-call', 'reasoning'])],
+        missingModels: [],
+      }
     })
     const wrapper = mountDiscovery()
     await wrapper.get('input[type="checkbox"]').setValue(true)
-    const toolButton = wrapper.findAll('button').find((button) => button.text() === '工具调用')!
+    const toolButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().trim() === '工具调用')!
     await toolButton.trigger('click')
     await toolButton.trigger('click')
     await wrapper.get('button[aria-label="刷新能力目录"]').trigger('click')
     await flushPromises()
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === '导入 1 个模型')!
+      .find((button) => button.text().trim() === '执行同步 (1)')!
       .trigger('click')
     await flushPromises()
 
-    const imported = vi.mocked(aiConsoleApiClient.model.createModel).mock.calls[0][0].aiModel
-    expect(imported.spec.features).toEqual(['tool-call', 'reasoning'])
-    expect(imported.spec.parameterConstraints).toEqual({ toolCalling: true })
+    const created = vi.mocked(aiConsoleApiClient.provider.syncProviderModels).mock.calls[0][0]
+      .providerModelsSyncRequest.create![0]
+    expect(created.features).toEqual(['tool-call', 'reasoning'])
+    expect(created.parameterConstraints).toEqual({ toolCalling: true })
     wrapper.unmount()
   })
 
@@ -220,26 +251,27 @@ describe('discovery catalog refresh', () => {
       const supportedFeatures = ['tool-call', 'structured-output', 'reasoning'] as const
       providerTypes.value[0].supportedFeatures = [...supportedFeatures]
       providerTypes.value[0].adapters![0].supportedFeatures = [...supportedFeatures]
-      models.value = { models: [model('edited', [feature])] }
+      discoveryData.value = { models: [model('edited', [feature])], missingModels: [] }
       refetchModels.mockImplementation(async () => {
-        models.value = { models: [model('edited', [])] }
+        discoveryData.value = { models: [model('edited', [])], missingModels: [] }
       })
       const wrapper = mountDiscovery()
       await wrapper.get('input[type="checkbox"]').setValue(true)
       await wrapper
         .findAll('button')
-        .find((button) => button.text() === label)!
+        .find((button) => button.text().trim() === label)!
         .trigger('click')
       await wrapper.get('button[aria-label="刷新能力目录"]').trigger('click')
       await flushPromises()
       await wrapper
         .findAll('button')
-        .find((button) => button.text() === '导入 1 个模型')!
+        .find((button) => button.text().trim() === '执行同步 (1)')!
         .trigger('click')
       await flushPromises()
 
-      const imported = vi.mocked(aiConsoleApiClient.model.createModel).mock.calls[0][0].aiModel
-      expect(imported.spec.parameterConstraints).toEqual(constraints)
+      const created = vi.mocked(aiConsoleApiClient.provider.syncProviderModels).mock.calls[0][0]
+        .providerModelsSyncRequest.create![0]
+      expect(created.parameterConstraints).toEqual(constraints)
       const laterRecommendations: ModelParameterConstraints = {
         toolCalling: true,
         structuredOutput: true,
@@ -247,14 +279,83 @@ describe('discovery catalog refresh', () => {
       }
       expect(
         featuresWithConstraints(
-          imported.spec.features,
-          featureConstraints(
-            { constraints: laterRecommendations },
-            imported.spec.parameterConstraints,
-          ),
+          created.features ?? undefined,
+          featureConstraints({ constraints: laterRecommendations }, created.parameterConstraints),
         ),
       ).not.toContain(feature)
       wrapper.unmount()
     },
   )
+
+  it('groups changed and missing models and prompts confirmation before disabling a default-slot model', async () => {
+    discoveryData.value = {
+      models: [
+        model('gpt-4o', ['tool-call'], {
+          syncStatus: 'changed',
+          localModel: {
+            name: 'm-gpt-4o',
+            displayName: 'My GPT-4o',
+            enabled: true,
+            modelType: 'language',
+          },
+          changes: [
+            {
+              field: 'displayName',
+              localValue: 'My GPT-4o',
+              discoveredValue: 'gpt-4o',
+              protectedByManualOverride: true,
+              impact: 'overwrite-manual',
+            },
+          ],
+        }),
+      ],
+      missingModels: [
+        {
+          name: 'm-old',
+          modelId: 'gpt-3.5',
+          displayName: 'Old GPT',
+          enabled: true,
+          modelType: 'language',
+          likelyManual: false,
+          referencedDefaultSlots: ['language'],
+        },
+      ],
+    }
+
+    const wrapper = mountDiscovery()
+    // Auto-selects 'changed' tab when 'new' is empty
+    const changedTab = wrapper.findAll('button[role="tab"]')[1]
+    expect(changedTab.attributes('aria-selected')).toBe('true')
+
+    // Switch to missing tab and mark 'm-old' as disable
+    const missingTab = wrapper.findAll('button[role="tab"]')[4]
+    await missingTab.trigger('click')
+    const disableButton = wrapper.findAll('button').find((b) => b.text().trim() === '禁用')!
+    await disableButton.trigger('click')
+
+    // Trigger sync -> should open confirmation dialog with default-slot warning
+    const syncButton = wrapper.findAll('button').find((b) => b.text().trim() === '执行同步 (1)')!
+    await syncButton.trigger('click')
+
+    expect(Dialog.warning).toHaveBeenCalledTimes(1)
+    const dialogArg = vi.mocked(Dialog.warning).mock.calls[0][0] as {
+      description: string
+      onConfirm: () => Promise<void>
+    }
+    expect(dialogArg.description).toContain('Old GPT（默认语言模型）')
+
+    await dialogArg.onConfirm()
+    await flushPromises()
+    expect(aiConsoleApiClient.provider.syncProviderModels).toHaveBeenCalledWith({
+      name: 'openai-prod',
+      providerModelsSyncRequest: {
+        create: [],
+        update: [],
+        enableNames: [],
+        disableNames: ['m-old'],
+        deleteNames: [],
+      },
+    })
+    wrapper.unmount()
+  })
 })

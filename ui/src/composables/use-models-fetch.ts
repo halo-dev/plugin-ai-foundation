@@ -7,6 +7,7 @@ import type {
   DiscoveredModelItemFeaturesEnum,
   DiscoveredModelItemModelTypeEnum,
   DiscoveredModelItemSourceEnum,
+  MissingLocalModelItem,
   ProviderModelDiscoveryResponse,
 } from '@/api/generated'
 import { useQuery } from '@tanstack/vue-query'
@@ -23,11 +24,12 @@ export type DiscoveredModel = DiscoveredModelItem & {
   adapterType?: DiscoveredModelItemAdapterTypeEnum
 }
 
-type ProviderModelDiscoveryResult = Omit<
+export type ProviderModelDiscoveryResult = Omit<
   ProviderModelDiscoveryResponse,
-  'models' | 'providerName'
+  'models' | 'providerName' | 'missingModels'
 > & {
   models: DiscoveredModel[]
+  missingModels?: MissingLocalModelItem[]
   providerName: string
 }
 

@@ -1,0 +1,193 @@
+import type {
+  DefaultModelSlots,
+  ModelBatchActionRequestActionEnum,
+  ModelBatchActionResponse,
+  ModelSyncFieldChange,
+  ProviderModelsSyncResponse,
+  ProviderTypeInfo,
+} from '@/api/generated'
+import { DiscoveredModelItemSyncStatusEnum } from '@/api/generated'
+import type { DiscoveredModel } from '@/composables/use-models-fetch'
+import { modelFeatureLabel, modelTypeLabel } from '@/types'
+
+export type DiscoverySyncTab = 'new' | 'changed' | 'disabled' | 'upToDate' | 'missing'
+
+export type MissingModelAction = 'ignore' | 'disable' | 'delete'
+
+export interface ModelSyncUpdateOptions {
+  syncDisplayName: boolean
+  overwriteManualCapabilities: boolean
+  syncStructure: boolean
+}
+
+export function defaultModelSyncUpdateOptions(): ModelSyncUpdateOptions {
+  return {
+    syncDisplayName: false,
+    overwriteManualCapabilities: false,
+    syncStructure: false,
+  }
+}
+
+export function classifyDiscoveryModel(
+  model: DiscoveredModel,
+): Exclude<DiscoverySyncTab, 'missing'> {
+  if (model.localModel && model.localModel.enabled === false) {
+    return 'disabled'
+  }
+  if (model.syncStatus === DiscoveredModelItemSyncStatusEnum.Changed) {
+    return 'changed'
+  }
+  if (model.syncStatus === DiscoveredModelItemSyncStatusEnum.UpToDate) {
+    return 'upToDate'
+  }
+  return 'new'
+}
+
+const SYNC_FIELD_LABELS: Record<string, string> = {
+  displayName: '显示名称',
+  modelType: '模型类型',
+  adapterType: '调用接口',
+  features: '特性标签',
+  'capabilities.language': '语言能力',
+  'capabilities.imageGeneration': '图像能力',
+  catalogParameters: '目录参数约束',
+}
+
+export function formatSyncFieldLabel(field?: string): string {
+  if (!field) return '未知字段'
+  return SYNC_FIELD_LABELS[field] || field
+}
+
+export function formatSyncFieldValue(
+  field: string | undefined,
+  value: string | null | undefined,
+  providerType?: ProviderTypeInfo,
+): string {
+  if (value === undefined || value === null || value === '') {
+    return '无'
+  }
+  if (field === 'modelType') {
+    return modelTypeLabel(value)
+  }
+  if (field === 'adapterType') {
+    const adapter = providerType?.adapters?.find((item) => item.adapterType === value)
+    return adapter?.displayName || value
+  }
+  if (field === 'features') {
+    const items = value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+    return items.length ? items.map((item) => modelFeatureLabel(item)).join('、') : '无'
+  }
+  return value
+}
+
+export function hasProtectedChange(changes?: ModelSyncFieldChange[]): boolean {
+  return !!changes?.some((change) => change.protectedByManualOverride)
+}
+
+export function hasBreakingChange(changes?: ModelSyncFieldChange[]): boolean {
+  return !!changes?.some((change) => change.impact === 'breaking')
+}
+
+export function hasDisplayNameChange(changes?: ModelSyncFieldChange[]): boolean {
+  return !!changes?.some((change) => change.field === 'displayName')
+}
+
+export function hasManualCapabilityChange(changes?: ModelSyncFieldChange[]): boolean {
+  return !!changes?.some(
+    (change) => change.protectedByManualOverride && change.field !== 'displayName',
+  )
+}
+
+const DEFAULT_SLOT_LABELS: Record<string, string> = {
+  language: '默认语言模型',
+  embedding: '默认 Embedding 模型',
+  rerank: '默认 Rerank 模型',
+  'image-generation': '默认图像生成模型',
+  decision: '默认决策模型',
+}
+
+export function formatDefaultSlotLabel(slot: string): string {
+  return DEFAULT_SLOT_LABELS[slot] || slot
+}
+
+export function referencedDefaultSlotsForModel(
+  modelName: string | undefined,
+  slots?: DefaultModelSlots,
+): string[] {
+  if (!modelName || !slots) {
+    return []
+  }
+  const refs: string[] = []
+  if (slots.languageModelName === modelName) refs.push('language')
+  if (slots.embeddingModelName === modelName) refs.push('embedding')
+  if (slots.rerankModelName === modelName) refs.push('rerank')
+  if (slots.imageGenerationModelName === modelName) refs.push('image-generation')
+  if (slots.decisionModelName === modelName) refs.push('decision')
+  return refs
+}
+
+export function summarizeSyncResponse(response: ProviderModelsSyncResponse) {
+  const parts: string[] = []
+  const created = response.created?.length || 0
+  const updated = response.updated?.length || 0
+  const enabled = response.enabled?.length || 0
+  const disabled = response.disabled?.length || 0
+  const deleted = response.deleted?.length || 0
+  const skipped = response.skipped || []
+  const failed = response.failed || []
+
+  if (created > 0) parts.push(`新增 ${created}`)
+  if (updated > 0) parts.push(`更新 ${updated}`)
+  if (enabled > 0) parts.push(`启用 ${enabled}`)
+  if (disabled > 0) parts.push(`禁用 ${disabled}`)
+  if (deleted > 0) parts.push(`删除 ${deleted}`)
+  if (skipped.length > 0) parts.push(`跳过 ${skipped.length}`)
+  if (failed.length > 0) parts.push(`失败 ${failed.length}`)
+
+  const summaryText = parts.length > 0 ? `同步完成：${parts.join('，')}` : '同步完成，无变更'
+  const detailLines = failed.map(
+    (item) => `${item.modelId || item.name || '未知模型'}: ${item.message || '执行失败'}`,
+  )
+
+  return {
+    summaryText,
+    hasWarnings: failed.length > 0 || skipped.length > 0,
+    hasFailures: failed.length > 0,
+    changedCount: created + updated + enabled + disabled + deleted,
+    detailLines,
+  }
+}
+
+const BATCH_ACTION_LABELS: Record<ModelBatchActionRequestActionEnum, string> = {
+  enable: '启用',
+  disable: '禁用',
+  delete: '删除',
+}
+
+export function summarizeBatchResponse(
+  action: ModelBatchActionRequestActionEnum,
+  response: ModelBatchActionResponse,
+) {
+  const label = BATCH_ACTION_LABELS[action] || action
+  const succeeded = response.succeeded?.length || 0
+  const failed = response.failed || []
+  const detailLines = failed.map((item) => `${item.name || '未知模型'}: ${item.message || '失败'}`)
+
+  if (failed.length > 0) {
+    return {
+      summaryText: `批量${label}完成：成功 ${succeeded} 个，失败 ${failed.length} 个`,
+      hasFailures: true,
+      succeeded,
+      detailLines,
+    }
+  }
+  return {
+    summaryText: `成功${label} ${succeeded} 个模型`,
+    hasFailures: false,
+    succeeded,
+    detailLines,
+  }
+}
