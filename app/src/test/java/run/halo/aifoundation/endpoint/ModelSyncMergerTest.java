@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,6 +16,7 @@ import run.halo.aifoundation.capability.CapabilitySource;
 import run.halo.aifoundation.capability.LanguageCapability;
 import run.halo.aifoundation.capability.ModelCapabilities;
 import run.halo.aifoundation.capability.ModelCapabilitySources;
+import run.halo.aifoundation.catalog.ModelCatalogMatch;
 import run.halo.aifoundation.extension.AiModel;
 import run.halo.aifoundation.extension.AiProvider;
 import run.halo.aifoundation.extension.ModelParameterConstraints;
@@ -102,7 +104,7 @@ class ModelSyncMergerTest {
                         ModelFeature.VISION,
                         ModelFeature.TOOL_CALL,
                         ModelFeature.STRUCTURED_OUTPUT))
-                .adapterType(AdapterType.OPENAI_RESPONSES)
+                .adapterType(AdapterType.OPENAI_CHAT)
                 .source(DiscoverySource.REMOTE)
                 .confidence(DiscoveryConfidence.HIGH)
                 .capabilities(ModelCapabilities.builder()
@@ -227,5 +229,179 @@ class ModelSyncMergerTest {
         assertThat(created.getSpec().getFeatures()).containsExactly(ModelFeature.STREAMING);
         assertThat(created.getSpec().getParameterConstraints()).isNotNull();
         assertThat(created.getSpec().getParameterConstraints().getToolCalling()).isFalse();
+    }
+
+    @Test
+    void mergeSkipsCrossAdapterCapabilitiesAndFeaturesWhenSyncStructureIsFalse() {
+        var existing = new AiModel();
+        var meta = new Metadata();
+        meta.setName("m-chat");
+        existing.setMetadata(meta);
+        var spec = new AiModel.AiModelSpec();
+        spec.setProviderName("openai-prod");
+        spec.setModelId("gpt-4o");
+        spec.setDisplayName("gpt-4o");
+        spec.setEnabled(true);
+        spec.setModelType(ModelType.LANGUAGE);
+        spec.setAdapterType(AdapterType.OPENAI_CHAT);
+        spec.setFeatures(List.of(ModelFeature.STREAMING));
+        spec.setDiscoverySource(DiscoverySource.REMOTE);
+        existing.setSpec(spec);
+
+        var discovered = DiscoveredModel.builder()
+                .modelId("gpt-4o")
+                .displayName("gpt-4o")
+                .modelType(ModelType.LANGUAGE)
+                .features(Set.of(ModelFeature.STREAMING, ModelFeature.VISION, ModelFeature.TOOL_CALL))
+                .adapterType(AdapterType.OPENAI_RESPONSES)
+                .source(DiscoverySource.REMOTE)
+                .confidence(DiscoveryConfidence.HIGH)
+                .capabilities(ModelCapabilities.builder()
+                        .language(LanguageCapability.builder()
+                                .imageInput(true)
+                                .fileInput(true)
+                                .inputMediaTypes(List.of("image/png", "application/pdf"))
+                                .build())
+                        .build())
+                .build();
+
+        var result = merger.mergeExistingModel(
+                existing,
+                discovered,
+                provider,
+                providerType,
+                new ProviderModelsSyncRequest.ModelSyncUpdateItem("m-chat", "gpt-4o", false, false, false));
+
+        assertThat(result.changed()).isFalse();
+        assertThat(result.merged().getSpec().getAdapterType()).isEqualTo(AdapterType.OPENAI_CHAT);
+        assertThat(result.merged().getSpec().getCapabilities()).isNull();
+        assertThat(result.merged().getSpec().getFeatures()).containsExactly(ModelFeature.STREAMING);
+    }
+
+    @Test
+    void buildNewModelDoesNotCopyIncompatibleAdapterCapabilities() {
+        var discovered = DiscoveredModel.builder()
+                .modelId("gpt-4o")
+                .displayName("GPT-4o")
+                .modelType(ModelType.LANGUAGE)
+                .features(Set.of(ModelFeature.STREAMING, ModelFeature.VISION))
+                .adapterType(AdapterType.OPENAI_RESPONSES)
+                .source(DiscoverySource.REMOTE)
+                .confidence(DiscoveryConfidence.HIGH)
+                .capabilities(ModelCapabilities.builder()
+                        .language(LanguageCapability.builder()
+                                .imageInput(true)
+                                .fileInput(true)
+                                .inputMediaTypes(List.of("application/pdf"))
+                                .build())
+                        .build())
+                .catalogMatch(new ModelCatalogMatch("openai", "gpt-4o", Instant.now(), List.of("language.fileInput")))
+                .build();
+
+        var created = merger.buildNewModel(
+                provider,
+                providerType,
+                new ProviderModelsSyncRequest.ModelSyncCreateItem(
+                        "gpt-4o",
+                        null,
+                        ModelType.LANGUAGE,
+                        AdapterType.OPENAI_CHAT,
+                        List.of(ModelFeature.STREAMING),
+                        null),
+                discovered);
+
+        assertThat(created.getSpec().getAdapterType()).isEqualTo(AdapterType.OPENAI_CHAT);
+        assertThat(created.getSpec().getCapabilities()).isNull();
+        assertThat(created.getSpec().getCatalogMatch()).isNull();
+    }
+
+    @Test
+    void mergePreservesManuallyDisabledStreamingUntilOverwriteOptedIn() {
+        var existing = new AiModel();
+        var meta = new Metadata();
+        meta.setName("m-no-stream");
+        existing.setMetadata(meta);
+        var spec = new AiModel.AiModelSpec();
+        spec.setProviderName("openai-prod");
+        spec.setModelId("gpt-4o");
+        spec.setDisplayName("gpt-4o");
+        spec.setEnabled(true);
+        spec.setModelType(ModelType.LANGUAGE);
+        spec.setAdapterType(AdapterType.OPENAI_CHAT);
+        spec.setFeatures(List.of(ModelFeature.TOOL_CALL));
+        spec.setDiscoverySource(DiscoverySource.REMOTE);
+        existing.setSpec(spec);
+
+        var discovered = new DiscoveredModel(
+                "gpt-4o",
+                "gpt-4o",
+                ModelType.LANGUAGE,
+                Set.of(ModelFeature.STREAMING, ModelFeature.TOOL_CALL),
+                AdapterType.OPENAI_CHAT,
+                DiscoverySource.REMOTE,
+                DiscoveryConfidence.HIGH);
+
+        var protectedResult = merger.mergeExistingModel(
+                existing,
+                discovered,
+                provider,
+                providerType,
+                new ProviderModelsSyncRequest.ModelSyncUpdateItem("m-no-stream", "gpt-4o", false, false, false));
+        assertThat(protectedResult.changed()).isFalse();
+        assertThat(protectedResult.merged().getSpec().getFeatures()).containsExactly(ModelFeature.TOOL_CALL);
+
+        var overwriteResult = merger.mergeExistingModel(
+                existing,
+                discovered,
+                provider,
+                providerType,
+                new ProviderModelsSyncRequest.ModelSyncUpdateItem("m-no-stream", "gpt-4o", false, true, false));
+        assertThat(overwriteResult.changed()).isTrue();
+        assertThat(overwriteResult.merged().getSpec().getFeatures())
+                .containsExactlyInAnyOrder(ModelFeature.STREAMING, ModelFeature.TOOL_CALL);
+    }
+
+    @Test
+    void mergeClearsStaleCatalogMatchAndCapabilitiesOnStructureChange() {
+        var existing = new AiModel();
+        var meta = new Metadata();
+        meta.setName("m-rerank");
+        existing.setMetadata(meta);
+        var spec = new AiModel.AiModelSpec();
+        spec.setProviderName("openai-prod");
+        spec.setModelId("bge-reranker");
+        spec.setDisplayName("bge-reranker");
+        spec.setEnabled(true);
+        spec.setModelType(ModelType.LANGUAGE);
+        spec.setAdapterType(AdapterType.OPENAI_CHAT);
+        spec.setFeatures(List.of(ModelFeature.STREAMING));
+        spec.setCapabilities(ModelCapabilities.language(
+                LanguageCapability.builder().fileInput(true).build()));
+        spec.setCatalogMatch(
+                new ModelCatalogMatch("openai", "bge-reranker", Instant.now(), List.of("language.fileInput")));
+        existing.setSpec(spec);
+
+        var discovered = new DiscoveredModel(
+                "bge-reranker",
+                "bge-reranker",
+                ModelType.RERANK,
+                Set.of(),
+                AdapterType.RERANK,
+                DiscoverySource.REMOTE,
+                DiscoveryConfidence.HIGH);
+
+        var result = merger.mergeExistingModel(
+                existing,
+                discovered,
+                provider,
+                providerType,
+                new ProviderModelsSyncRequest.ModelSyncUpdateItem("m-rerank", "bge-reranker", false, false, true));
+
+        assertThat(result.changed()).isTrue();
+        assertThat(result.merged().getSpec().getModelType()).isEqualTo(ModelType.RERANK);
+        assertThat(result.merged().getSpec().getAdapterType()).isEqualTo(AdapterType.RERANK);
+        assertThat(result.merged().getSpec().getCatalogMatch()).isNull();
+        assertThat(result.merged().getSpec().getCapabilities()).isNull();
+        assertThat(result.merged().getSpec().getFeatures()).isEmpty();
     }
 }

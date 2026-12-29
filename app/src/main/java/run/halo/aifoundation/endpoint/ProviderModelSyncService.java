@@ -144,6 +144,15 @@ class ProviderModelSyncService {
                                             HttpStatus.BAD_REQUEST,
                                             "Model does not belong to provider: " + providerName));
                                 }
+                                if (!Objects.equals(
+                                        item.modelId(), existing.getSpec().getModelId())) {
+                                    return Mono.error(new ResponseStatusException(
+                                            HttpStatus.BAD_REQUEST,
+                                            "Model '" + item.name() + "' has modelId '"
+                                                    + existing.getSpec().getModelId()
+                                                    + "', which does not match requested modelId '"
+                                                    + item.modelId() + "'"));
+                                }
                                 var result = syncMerger.mergeExistingModel(
                                         existing, discovered, provider, providerType, item);
                                 if (!result.changed()) {

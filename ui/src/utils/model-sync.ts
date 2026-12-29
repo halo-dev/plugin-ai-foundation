@@ -47,6 +47,7 @@ const SYNC_FIELD_LABELS: Record<string, string> = {
   displayName: '显示名称',
   modelType: '模型类型',
   adapterType: '调用接口',
+  streaming: '流式输出',
   features: '特性标签',
   'capabilities.language': '语言能力',
   'capabilities.imageGeneration': '图像能力',
@@ -72,6 +73,10 @@ export function formatSyncFieldValue(
   if (field === 'adapterType') {
     const adapter = providerType?.adapters?.find((item) => item.adapterType === value)
     return adapter?.displayName || value
+  }
+  if (field === 'streaming') {
+    if (value === 'true') return '支持'
+    if (value === 'false') return '不支持'
   }
   if (field === 'features') {
     const items = value
@@ -99,6 +104,18 @@ export function hasManualCapabilityChange(changes?: ModelSyncFieldChange[]): boo
   return !!changes?.some(
     (change) => change.protectedByManualOverride && change.field !== 'displayName',
   )
+}
+
+const RECOMMENDED_ACTION_LABELS: Record<string, string> = {
+  create: '建议导入',
+  update: '建议更新',
+  enable: '建议启用',
+  none: '无需同步',
+}
+
+export function formatRecommendedActionLabel(action?: string | null): string {
+  if (!action) return ''
+  return RECOMMENDED_ACTION_LABELS[action] || ''
 }
 
 const DEFAULT_SLOT_LABELS: Record<string, string> = {

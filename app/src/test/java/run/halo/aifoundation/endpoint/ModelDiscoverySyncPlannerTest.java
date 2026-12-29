@@ -228,6 +228,64 @@ class ModelDiscoverySyncPlannerTest {
         assertThat(response.models().get(0).changes()).isEmpty();
     }
 
+    @Test
+    void doesNotEmitStructureDependentSafeDiffsWhenAdapterDiffers() {
+        var discovered = DiscoveredModel.builder()
+                .modelId("gpt-4o")
+                .displayName("gpt-4o")
+                .modelType(ModelType.LANGUAGE)
+                .features(Set.of(ModelFeature.STREAMING, ModelFeature.VISION, ModelFeature.TOOL_CALL))
+                .adapterType(AdapterType.OPENAI_RESPONSES)
+                .source(DiscoverySource.REMOTE)
+                .confidence(DiscoveryConfidence.HIGH)
+                .capabilities(ModelCapabilities.builder()
+                        .language(LanguageCapability.builder()
+                                .imageInput(true)
+                                .fileInput(true)
+                                .inputMediaTypes(List.of("image/png", "application/pdf"))
+                                .build())
+                        .build())
+                .build();
+
+        var local = localModel("m-gpt-4o", "gpt-4o", "gpt-4o", true, ModelType.LANGUAGE);
+        local.getSpec().setAdapterType(AdapterType.OPENAI_CHAT);
+        local.getSpec().setFeatures(List.of(ModelFeature.STREAMING));
+
+        var response = planner.plan(provider, providerType, List.of(discovered), List.of(local), null, null);
+
+        assertThat(response.models().get(0).changes())
+                .extracting(ModelSyncFieldChange::field, ModelSyncFieldChange::impact)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("adapterType", ModelSyncChangeImpact.BREAKING));
+    }
+
+    @Test
+    void marksLocallyDisabledStreamingAsProtectedManualOverride() {
+        var discovered = DiscoveredModel.builder()
+                .modelId("gpt-4o")
+                .displayName("gpt-4o")
+                .modelType(ModelType.LANGUAGE)
+                .features(Set.of(ModelFeature.STREAMING, ModelFeature.TOOL_CALL))
+                .adapterType(AdapterType.OPENAI_CHAT)
+                .source(DiscoverySource.REMOTE)
+                .confidence(DiscoveryConfidence.HIGH)
+                .build();
+
+        var local = localModel("m-gpt-4o", "gpt-4o", "gpt-4o", true, ModelType.LANGUAGE);
+        local.getSpec().setFeatures(List.of(ModelFeature.TOOL_CALL));
+
+        var response = planner.plan(provider, providerType, List.of(discovered), List.of(local), null, null);
+
+        assertThat(response.models().get(0).changes())
+                .extracting(
+                        ModelSyncFieldChange::field,
+                        ModelSyncFieldChange::localValue,
+                        ModelSyncFieldChange::discoveredValue,
+                        ModelSyncFieldChange::protectedByManualOverride,
+                        ModelSyncFieldChange::impact)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(
+                        "streaming", "false", "true", true, ModelSyncChangeImpact.OVERWRITE_MANUAL));
+    }
+
     private AiModel localModel(String name, String modelId, String displayName, boolean enabled, ModelType type) {
         var m = new AiModel();
         var meta = new Metadata();

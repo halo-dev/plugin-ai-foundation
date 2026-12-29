@@ -3,23 +3,15 @@ import { aiConsoleApiClient } from '@/api'
 import type {
   AiModel,
   AiModelSpecAdapterTypeEnum,
-  AiModelSpecFeaturesEnum,
   AiProvider,
   MissingLocalModelItem,
-  ModelParameterConstraints,
-  ModelSyncCreateItem,
-  ModelSyncUpdateItem,
 } from '@/api/generated'
-import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
-import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
-import { QK_MODEL_PARAMETERS, QK_MODEL_PARAMETER_SOURCE } from '@/composables/use-model-parameters'
 import {
-  QK_DISCOVERED_MODELS,
-  QK_MODELS,
   useDiscoverModelsFetch,
   useModelCatalogStatusFetch,
   type DiscoveredModel,
 } from '@/composables/use-models-fetch'
+import { useProviderModelSync } from '@/composables/use-provider-model-sync'
 import { useProviderTypesFetch } from '@/composables/use-provider-types-fetch'
 import { modelTypeLabel } from '@/types'
 import {
@@ -28,28 +20,15 @@ import {
   capabilitySummaryLabels,
 } from '@/utils/capabilities'
 import { setFocus } from '@/utils/focus'
-import {
-  adapterOptionsForProviderType,
-  discoveredModelProfileForProviderType,
-  groupDiscoveredModels,
-  modelFeatureOptionsForProviderType,
-  modelTypeOptionsForProviderType,
-  type DiscoveredModelProfiles,
-} from '@/utils/model'
-import { parameterFeatures, withFeatureSupport } from '@/utils/model-feature-support'
+import { groupDiscoveredModels, modelTypeOptionsForProviderType } from '@/utils/model'
 import {
   classifyDiscoveryModel,
-  defaultModelSyncUpdateOptions,
   formatDefaultSlotLabel,
+  formatRecommendedActionLabel,
   hasBreakingChange,
   hasProtectedChange,
-  summarizeSyncResponse,
-  type DiscoverySyncTab,
-  type MissingModelAction,
-  type ModelSyncUpdateOptions,
 } from '@/utils/model-sync'
 import {
-  Dialog,
   Toast,
   VAlert,
   VButton,
@@ -62,7 +41,6 @@ import {
   VSpace,
   VTag,
 } from '@halo-dev/components'
-import { useQueryClient } from '@tanstack/vue-query'
 import { useFuse } from '@vueuse/integrations/useFuse'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import RiCheckLine from '~icons/ri/check-line'
@@ -78,8 +56,6 @@ const emit = defineEmits<{
   (event: 'close'): void
 }>()
 
-const queryClient = useQueryClient()
-
 const modal = ref<InstanceType<typeof VModal> | null>(null)
 const providerName = computed(() => props.provider.metadata.name || '')
 
@@ -90,8 +66,6 @@ const {
 } = useDiscoverModelsFetch(providerName)
 const isRefreshingCatalog = ref(false)
 const { data: catalogStatus, refetch: refetchCatalogStatus } = useModelCatalogStatusFetch()
-const editedModelIds = ref(new Set<string>())
-const featureChoices = ref<Record<string, Partial<Record<AiModelSpecFeaturesEnum, boolean>>>>({})
 
 const {
   data: providerTypes,
@@ -104,26 +78,59 @@ const selectedProviderType = computed(() =>
 )
 
 const keyword = shallowRef('')
-const activeTab = shallowRef<DiscoverySyncTab>('new')
-const hasAutoSelectedTab = shallowRef(false)
 
 const allModels = computed(() => discoveryData.value?.models || [])
 const missingModels = computed<MissingLocalModelItem[]>(
   () => discoveryData.value?.missingModels || [],
 )
 
-const newModels = computed(() =>
-  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'new'),
-)
-const changedModels = computed(() =>
-  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'changed'),
-)
-const disabledModels = computed(() =>
-  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'disabled'),
-)
-const upToDateModels = computed(() =>
-  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'upToDate'),
-)
+const {
+  activeTab,
+  tabs,
+  selectedCreateIds,
+  selectedUpdateIds,
+  selectedEnableIds,
+  alsoSyncDisabledIds,
+  expandedDiffIds,
+  isSyncing,
+  selectedCreatesNeedAdapter,
+  plannedCreateCount,
+  plannedUpdateCount,
+  plannedEnableCount,
+  plannedDisableItems,
+  plannedDeleteItems,
+  totalPlannedActions,
+  profileFor,
+  featureOptionsFor,
+  adapterOptionsFor,
+  setModelType,
+  setAdapterType,
+  isFeatureEnabled,
+  toggleFeature,
+  toggleCreate,
+  toggleUpdate,
+  toggleEnable,
+  toggleAlsoSyncDisabled,
+  toggleDiff,
+  toggleAllCreates,
+  toggleAllUpdates,
+  toggleAllEnables,
+  updateOptionsFor,
+  setUpdateOptions,
+  missingActionFor,
+  setMissingAction,
+  disableNonManualUnreferencedMissing,
+  ignoreAllMissing,
+  submitSync,
+} = useProviderModelSync({
+  providerName,
+  selectedProviderType,
+  allModels,
+  missingModels,
+  isLoading,
+  refetchModels,
+  onSyncCompleted: () => modal.value?.close(),
+})
 
 const { results: discoveredSearchResults } = useFuse(keyword, allModels, {
   fuseOptions: {
@@ -159,51 +166,7 @@ const filteredMissingModels = computed(() =>
 )
 
 const filteredNewModelGroups = computed(() => groupDiscoveredModels(filteredNewModels.value))
-
-// Conservative selection state: nothing pre-selected on open
-const selectedCreateIds = ref<Set<string>>(new Set())
-const selectedUpdateIds = ref<Set<string>>(new Set())
-const selectedEnableIds = ref<Set<string>>(new Set())
-const alsoSyncDisabledIds = ref<Set<string>>(new Set())
-const expandedDiffIds = ref<Set<string>>(new Set())
-const updateOptionsByModelId = ref<Record<string, ModelSyncUpdateOptions>>({})
-const missingActions = ref<Record<string, MissingModelAction>>({})
-const profileOverrides = ref<DiscoveredModelProfiles>({})
-const isSyncing = shallowRef(false)
-
-const tabs = computed(() => [
-  { key: 'new' as const, label: '新增', count: newModels.value.length },
-  { key: 'changed' as const, label: '可更新', count: changedModels.value.length },
-  { key: 'disabled' as const, label: '本地已禁用', count: disabledModels.value.length },
-  { key: 'upToDate' as const, label: '已是最新', count: upToDateModels.value.length },
-  { key: 'missing' as const, label: '远端已消失', count: missingModels.value.length },
-])
-
 const modelTypeOptions = computed(() => modelTypeOptionsForProviderType(selectedProviderType.value))
-
-const selectedCreatesNeedAdapter = computed(() =>
-  newModels.value.some(
-    (model) => selectedCreateIds.value.has(model.modelId) && !profileFor(model).adapterType,
-  ),
-)
-
-const plannedCreateCount = computed(() => selectedCreateIds.value.size)
-const plannedUpdateCount = computed(() => selectedUpdateIds.value.size)
-const plannedEnableCount = computed(() => selectedEnableIds.value.size)
-const plannedDisableItems = computed(() =>
-  missingModels.value.filter((item) => item.name && missingActions.value[item.name] === 'disable'),
-)
-const plannedDeleteItems = computed(() =>
-  missingModels.value.filter((item) => item.name && missingActions.value[item.name] === 'delete'),
-)
-const totalPlannedActions = computed(
-  () =>
-    plannedCreateCount.value +
-    plannedUpdateCount.value +
-    plannedEnableCount.value +
-    plannedDisableItems.value.length +
-    plannedDeleteItems.value.length,
-)
 
 const overviewText = computed(() => {
   const parts = [`远端发现 ${allModels.value.length} 个`]
@@ -280,126 +243,12 @@ watch([() => catalogStatus.value?.fetchedAt, isLoading], ([fetchedAt, loading]) 
   }
 })
 
-watch(
-  [allModels, missingModels, isLoading],
-  ([items, missing, loading]) => {
-    if (loading || hasAutoSelectedTab.value) return
-    if (items.length === 0 && missing.length === 0) return
-    hasAutoSelectedTab.value = true
-    if (newModels.value.length > 0) {
-      activeTab.value = 'new'
-    } else if (changedModels.value.length > 0) {
-      activeTab.value = 'changed'
-    } else if (disabledModels.value.length > 0) {
-      activeTab.value = 'disabled'
-    } else if (missingModels.value.length > 0) {
-      activeTab.value = 'missing'
-    } else {
-      activeTab.value = 'upToDate'
-    }
-  },
-  { immediate: true },
-)
-
-function featuresEqual(
-  a: NonNullable<AiModel['spec']['features']>,
-  b: NonNullable<AiModel['spec']['features']>,
-) {
-  return a.length === b.length && a.every((item, index) => item === b[index])
+function onModelTypeChange(model: DiscoveredModel, event: Event) {
+  setModelType(model, (event.target as HTMLSelectElement).value as AiModel['spec']['modelType'])
 }
 
-function profileFor(model: DiscoveredModel) {
-  return (
-    profileOverrides.value[model.modelId] ||
-    discoveredModelProfileForProviderType(selectedProviderType.value, model)
-  )
-}
-
-function featureOptionsFor(model: DiscoveredModel) {
-  return modelFeatureOptionsForProviderType(
-    selectedProviderType.value,
-    profileFor(model).adapterType,
-  )
-}
-
-function adapterOptionsFor(model: DiscoveredModel) {
-  return adapterOptionsForProviderType(selectedProviderType.value, profileFor(model).modelType)
-}
-
-function featuresWithChoices(modelId: string, recommended: AiModelSpecFeaturesEnum[] = []) {
-  const features = new Set(recommended)
-  const choices = featureChoices.value[modelId] || {}
-  for (const feature of Object.keys(choices) as AiModelSpecFeaturesEnum[]) {
-    if (choices[feature]) features.add(feature)
-    else features.delete(feature)
-  }
-  return [...features]
-}
-
-function setModelType(model: DiscoveredModel, event: Event) {
-  editedModelIds.value.add(model.modelId)
-  const current = profileFor(model)
-  const next = discoveredModelProfileForProviderType(selectedProviderType.value, model, {
-    ...current,
-    modelType: (event.target as HTMLSelectElement).value as AiModel['spec']['modelType'],
-    features: featuresWithChoices(model.modelId, current.features),
-  })
-  profileOverrides.value = {
-    ...profileOverrides.value,
-    [model.modelId]: next,
-  }
-}
-
-function setAdapterType(model: DiscoveredModel, event: Event) {
-  editedModelIds.value.add(model.modelId)
-  const current = profileFor(model)
-  profileOverrides.value = {
-    ...profileOverrides.value,
-    [model.modelId]: discoveredModelProfileForProviderType(selectedProviderType.value, model, {
-      ...current,
-      adapterType: (event.target as HTMLSelectElement).value as AiModelSpecAdapterTypeEnum,
-      features: featuresWithChoices(model.modelId, current.features),
-    }),
-  }
-}
-
-function isFeatureEnabled(model: DiscoveredModel, feature: AiModelSpecFeaturesEnum) {
-  return profileFor(model).features.includes(feature)
-}
-
-function toggleFeature(model: DiscoveredModel, feature: AiModelSpecFeaturesEnum) {
-  if (!featureOptionsFor(model).some((item) => item.value === feature)) {
-    return
-  }
-  const profile = profileFor(model)
-  const enabled = !profile.features.includes(feature)
-  featureChoices.value[model.modelId] = {
-    ...featureChoices.value[model.modelId],
-    [feature]: enabled,
-  }
-  const features = enabled
-    ? [...profile.features, feature]
-    : profile.features.filter((item) => item !== feature)
-  profileOverrides.value = {
-    ...profileOverrides.value,
-    [model.modelId]: {
-      ...profile,
-      features,
-    },
-  }
-}
-
-function manualFeatureConstraints(model: DiscoveredModel) {
-  if (profileFor(model).modelType !== 'language') return undefined
-  let constraints: ModelParameterConstraints | undefined
-  const supportedFeatures = featureOptionsFor(model).map((option) => option.value)
-  for (const feature of parameterFeatures) {
-    const enabled = featureChoices.value[model.modelId]?.[feature]
-    if (enabled !== undefined && supportedFeatures.includes(feature)) {
-      constraints = withFeatureSupport(constraints, feature, enabled)
-    }
-  }
-  return constraints
+function onAdapterTypeChange(model: DiscoveredModel, event: Event) {
+  setAdapterType(model, (event.target as HTMLSelectElement).value as AiModelSpecAdapterTypeEnum)
 }
 
 function capabilitySourceLabels(model: DiscoveredModel) {
@@ -414,325 +263,6 @@ function capabilitySourceLabels(model: DiscoveredModel) {
     })
     .filter(Boolean)
 }
-
-function toggleCreate(modelId: string) {
-  const next = new Set(selectedCreateIds.value)
-  if (next.has(modelId)) next.delete(modelId)
-  else next.add(modelId)
-  selectedCreateIds.value = next
-}
-
-function toggleUpdate(modelId: string) {
-  const next = new Set(selectedUpdateIds.value)
-  if (next.has(modelId)) next.delete(modelId)
-  else next.add(modelId)
-  selectedUpdateIds.value = next
-}
-
-function toggleEnable(modelId: string) {
-  const next = new Set(selectedEnableIds.value)
-  if (next.has(modelId)) next.delete(modelId)
-  else next.add(modelId)
-  selectedEnableIds.value = next
-}
-
-function toggleAlsoSyncDisabled(modelId: string) {
-  const next = new Set(alsoSyncDisabledIds.value)
-  if (next.has(modelId)) next.delete(modelId)
-  else next.add(modelId)
-  alsoSyncDisabledIds.value = next
-}
-
-function toggleDiff(modelId: string) {
-  const next = new Set(expandedDiffIds.value)
-  if (next.has(modelId)) next.delete(modelId)
-  else next.add(modelId)
-  expandedDiffIds.value = next
-}
-
-function toggleFilteredNewSelection() {
-  const next = new Set(selectedCreateIds.value)
-  if (allFilteredNewSelected.value) {
-    filteredNewModels.value.forEach((model) => next.delete(model.modelId))
-  } else {
-    filteredNewModels.value.forEach((model) => next.add(model.modelId))
-  }
-  selectedCreateIds.value = next
-}
-
-function toggleFilteredChangedSelection() {
-  const next = new Set(selectedUpdateIds.value)
-  if (allFilteredChangedSelected.value) {
-    filteredChangedModels.value.forEach((model) => next.delete(model.modelId))
-  } else {
-    filteredChangedModels.value.forEach((model) => next.add(model.modelId))
-  }
-  selectedUpdateIds.value = next
-}
-
-function toggleFilteredDisabledSelection() {
-  const next = new Set(selectedEnableIds.value)
-  if (allFilteredDisabledSelected.value) {
-    filteredDisabledModels.value.forEach((model) => next.delete(model.modelId))
-  } else {
-    filteredDisabledModels.value.forEach((model) => next.add(model.modelId))
-  }
-  selectedEnableIds.value = next
-}
-
-function updateOptionsFor(modelId: string): ModelSyncUpdateOptions {
-  return updateOptionsByModelId.value[modelId] || defaultModelSyncUpdateOptions()
-}
-
-function setUpdateOptions(modelId: string, options: ModelSyncUpdateOptions) {
-  updateOptionsByModelId.value = {
-    ...updateOptionsByModelId.value,
-    [modelId]: options,
-  }
-}
-
-function missingActionFor(name?: string): MissingModelAction {
-  if (!name) return 'ignore'
-  return missingActions.value[name] || 'ignore'
-}
-
-function setMissingAction(name: string | undefined, action: MissingModelAction) {
-  if (!name) return
-  missingActions.value = {
-    ...missingActions.value,
-    [name]: action,
-  }
-}
-
-function disableNonManualUnreferencedMissing() {
-  const next = { ...missingActions.value }
-  for (const item of filteredMissingModels.value) {
-    if (
-      item.name &&
-      !item.likelyManual &&
-      (!item.referencedDefaultSlots || item.referencedDefaultSlots.length === 0)
-    ) {
-      next[item.name] = 'disable'
-    }
-  }
-  missingActions.value = next
-}
-
-function ignoreAllMissing() {
-  const next = { ...missingActions.value }
-  for (const item of filteredMissingModels.value) {
-    if (item.name) {
-      next[item.name] = 'ignore'
-    }
-  }
-  missingActions.value = next
-}
-
-function buildSyncPayload() {
-  const create: ModelSyncCreateItem[] = newModels.value
-    .filter((model) => selectedCreateIds.value.has(model.modelId))
-    .map((model) => {
-      const profile = profileFor(model)
-      return {
-        modelId: model.modelId,
-        displayName: model.displayName || model.modelId,
-        modelType: profile.modelType,
-        adapterType: profile.adapterType,
-        features: profile.features,
-        parameterConstraints: manualFeatureConstraints(model),
-      }
-    })
-
-  const update: ModelSyncUpdateItem[] = []
-  for (const model of changedModels.value) {
-    if (!selectedUpdateIds.value.has(model.modelId) || !model.localModel?.name) continue
-    const opts = updateOptionsFor(model.modelId)
-    update.push({
-      name: model.localModel.name,
-      modelId: model.modelId,
-      syncDisplayName: opts.syncDisplayName,
-      overwriteManualCapabilities: opts.overwriteManualCapabilities,
-      syncStructure: opts.syncStructure,
-    })
-  }
-
-  const enableNames: string[] = []
-  for (const model of disabledModels.value) {
-    if (!selectedEnableIds.value.has(model.modelId) || !model.localModel?.name) continue
-    enableNames.push(model.localModel.name)
-    if (alsoSyncDisabledIds.value.has(model.modelId) && (model.changes?.length || 0) > 0) {
-      update.push({
-        name: model.localModel.name,
-        modelId: model.modelId,
-        syncDisplayName: false,
-        overwriteManualCapabilities: false,
-        syncStructure: false,
-      })
-    }
-  }
-
-  const disableNames = plannedDisableItems.value
-    .map((item) => item.name)
-    .filter((name): name is string => !!name)
-  const deleteNames = plannedDeleteItems.value
-    .map((item) => item.name)
-    .filter((name): name is string => !!name)
-
-  return { create, update, enableNames, disableNames, deleteNames }
-}
-
-function handleSyncClick() {
-  if (isSyncing.value || totalPlannedActions.value === 0 || selectedCreatesNeedAdapter.value) {
-    return
-  }
-
-  const payload = buildSyncPayload()
-  const overwriteManualCount = payload.update.filter(
-    (item) => item.syncDisplayName || item.overwriteManualCapabilities,
-  ).length
-  const structureChangeCount = payload.update.filter((item) => item.syncStructure).length
-  const riskMissing = [...plannedDisableItems.value, ...plannedDeleteItems.value].filter(
-    (item) => (item.referencedDefaultSlots?.length || 0) > 0,
-  )
-
-  const needsConfirmation =
-    overwriteManualCount > 0 ||
-    structureChangeCount > 0 ||
-    payload.disableNames.length > 0 ||
-    payload.deleteNames.length > 0
-
-  if (!needsConfirmation) {
-    void executeSync(payload)
-    return
-  }
-
-  const lines: string[] = []
-  if (payload.create.length > 0) lines.push(`新增 ${payload.create.length} 个模型`)
-  if (payload.update.length > 0) lines.push(`更新 ${payload.update.length} 个已有模型`)
-  if (payload.enableNames.length > 0) lines.push(`启用 ${payload.enableNames.length} 个已禁用模型`)
-  if (payload.disableNames.length > 0) {
-    lines.push(`禁用 ${payload.disableNames.length} 个远端未返回模型`)
-  }
-  if (payload.deleteNames.length > 0) {
-    lines.push(`永久删除 ${payload.deleteNames.length} 个远端未返回模型`)
-  }
-  if (overwriteManualCount > 0) {
-    lines.push(`注意：其中 ${overwriteManualCount} 个更新将覆盖管理员手动配置或自定义显示名`)
-  }
-  if (structureChangeCount > 0) {
-    lines.push(`注意：其中 ${structureChangeCount} 个更新将变更模型类型或调用接口`)
-  }
-  if (riskMissing.length > 0) {
-    const names = riskMissing
-      .map(
-        (item) =>
-          `${item.displayName || item.modelId}（${(item.referencedDefaultSlots || []).map(formatDefaultSlotLabel).join('、')}）`,
-      )
-      .join('；')
-    lines.push(`高风险提示：以下待禁用/删除的模型正被默认模型引用：${names}`)
-  }
-
-  Dialog.warning({
-    title: '确认执行模型同步',
-    description: lines.join('；'),
-    confirmType: payload.deleteNames.length > 0 || riskMissing.length > 0 ? 'danger' : 'primary',
-    confirmText: '确认执行',
-    onConfirm: async () => {
-      await executeSync(payload)
-    },
-  })
-}
-
-async function executeSync(payload: ReturnType<typeof buildSyncPayload>) {
-  isSyncing.value = true
-  try {
-    const { data } = await aiConsoleApiClient.provider.syncProviderModels({
-      name: providerName.value,
-      providerModelsSyncRequest: payload,
-    })
-    const result = summarizeSyncResponse(data)
-    if (result.hasWarnings) {
-      const detail = result.detailLines.length ? `\n${result.detailLines.join('\n')}` : ''
-      Toast.warning(`${result.summaryText}${detail}`)
-    } else {
-      Toast.success(result.summaryText)
-    }
-
-    if (result.changedCount > 0) {
-      queryClient.invalidateQueries({ queryKey: [QK_MODELS] })
-      queryClient.invalidateQueries({ queryKey: [QK_MODEL_OPTIONS] })
-      queryClient.invalidateQueries({ queryKey: [QK_DEFAULT_MODEL_SLOTS] })
-      queryClient.invalidateQueries({ queryKey: [QK_MODEL_PARAMETERS] })
-      queryClient.invalidateQueries({ queryKey: [QK_MODEL_PARAMETER_SOURCE] })
-      queryClient.invalidateQueries({ queryKey: [QK_DISCOVERED_MODELS] })
-    }
-
-    if (!result.hasFailures) {
-      modal.value?.close()
-    } else {
-      await refetchModels()
-    }
-  } catch (error) {
-    Toast.error('模型同步失败: ' + (error as Error).message)
-  } finally {
-    isSyncing.value = false
-  }
-}
-
-watch(
-  [allModels, missingModels, selectedProviderType],
-  ([items, missing, providerType]) => {
-    const nextProfiles: DiscoveredModelProfiles = {}
-    for (const model of items) {
-      const previous = editedModelIds.value.has(model.modelId)
-        ? profileOverrides.value[model.modelId]
-        : undefined
-      nextProfiles[model.modelId] = discoveredModelProfileForProviderType(providerType, model, {
-        modelType: previous?.modelType || model.modelType,
-        adapterType: previous?.adapterType || model.adapterType,
-        features: featuresWithChoices(model.modelId, model.features),
-      })
-    }
-    const newIdSet = new Set(newModels.value.map((item) => item.modelId))
-    const changedIdSet = new Set(changedModels.value.map((item) => item.modelId))
-    const disabledIdSet = new Set(disabledModels.value.map((item) => item.modelId))
-    const missingNameSet = new Set(missing.map((item) => item.name).filter(Boolean))
-
-    selectedCreateIds.value = new Set([...selectedCreateIds.value].filter((id) => newIdSet.has(id)))
-    selectedUpdateIds.value = new Set(
-      [...selectedUpdateIds.value].filter((id) => changedIdSet.has(id)),
-    )
-    selectedEnableIds.value = new Set(
-      [...selectedEnableIds.value].filter((id) => disabledIdSet.has(id)),
-    )
-    alsoSyncDisabledIds.value = new Set(
-      [...alsoSyncDisabledIds.value].filter((id) => disabledIdSet.has(id)),
-    )
-    const prunedMissing: Record<string, MissingModelAction> = {}
-    for (const [name, action] of Object.entries(missingActions.value)) {
-      if (missingNameSet.has(name)) {
-        prunedMissing[name] = action
-      }
-    }
-    missingActions.value = prunedMissing
-
-    const isUnchanged =
-      Object.keys(nextProfiles).length === Object.keys(profileOverrides.value).length &&
-      Object.entries(nextProfiles).every(([modelId, profile]) => {
-        const existing = profileOverrides.value[modelId]
-        return (
-          existing &&
-          existing.modelType === profile.modelType &&
-          existing.adapterType === profile.adapterType &&
-          featuresEqual(existing.features, profile.features)
-        )
-      })
-    if (!isUnchanged) {
-      profileOverrides.value = nextProfiles
-    }
-  },
-  { immediate: true },
-)
 
 onMounted(() => {
   setFocus('model-discovery-search-input')
@@ -819,7 +349,7 @@ onMounted(() => {
             <VButton
               size="sm"
               :disabled="filteredNewModels.length === 0"
-              @click="toggleFilteredNewSelection"
+              @click="toggleAllCreates(filteredNewModels, allFilteredNewSelected)"
             >
               {{ allFilteredNewSelected ? '取消当前全选' : '全选当前新增' }}
             </VButton>
@@ -842,7 +372,7 @@ onMounted(() => {
             <VButton
               size="sm"
               :disabled="filteredChangedModels.length === 0"
-              @click="toggleFilteredChangedSelection"
+              @click="toggleAllUpdates(filteredChangedModels, allFilteredChangedSelected)"
             >
               {{ allFilteredChangedSelected ? '取消当前全选' : '全选当前可更新' }}
             </VButton>
@@ -862,7 +392,7 @@ onMounted(() => {
             <VButton
               size="sm"
               :disabled="filteredDisabledModels.length === 0"
-              @click="toggleFilteredDisabledSelection"
+              @click="toggleAllEnables(filteredDisabledModels, allFilteredDisabledSelected)"
             >
               {{ allFilteredDisabledSelected ? '取消当前全选' : '全选启用' }}
             </VButton>
@@ -886,14 +416,14 @@ onMounted(() => {
             <VButton
               size="sm"
               :disabled="filteredMissingModels.length === 0"
-              @click="disableNonManualUnreferencedMissing"
+              @click="disableNonManualUnreferencedMissing(filteredMissingModels)"
             >
               非手动且未引用项全部禁用
             </VButton>
             <VButton
               size="sm"
               :disabled="filteredMissingModels.length === 0"
-              @click="ignoreAllMissing"
+              @click="ignoreAllMissing(filteredMissingModels)"
             >
               全部忽略
             </VButton>
@@ -968,7 +498,7 @@ onMounted(() => {
                       <select
                         :value="profileFor(model).modelType"
                         class=":uno: select-default min-w-30"
-                        @change="setModelType(model, $event)"
+                        @change="onModelTypeChange(model, $event)"
                       >
                         <option
                           v-for="item in modelTypeOptions"
@@ -983,7 +513,7 @@ onMounted(() => {
                         :value="profileFor(model).adapterType || ''"
                         :aria-label="`${model.displayName || model.modelId} 调用接口`"
                         class=":uno: select-default min-w-36"
-                        @change="setAdapterType(model, $event)"
+                        @change="onAdapterTypeChange(model, $event)"
                       >
                         <option disabled value="">选择调用接口</option>
                         <option
@@ -1082,6 +612,9 @@ onMounted(() => {
                 </template>
                 <template #end>
                   <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end" @click.stop>
+                    <VTag v-if="formatRecommendedActionLabel(model.recommendedAction)">
+                      {{ formatRecommendedActionLabel(model.recommendedAction) }}
+                    </VTag>
                     <VTag color="warning">{{ model.changes?.length || 0 }} 项差异</VTag>
                     <VTag v-if="hasProtectedChange(model.changes)">含手动覆盖保护</VTag>
                     <VTag v-if="hasBreakingChange(model.changes)" color="danger">含结构变更</VTag>
@@ -1133,22 +666,39 @@ onMounted(() => {
                         :checked="alsoSyncDisabledIds.has(model.modelId)"
                         @change="toggleAlsoSyncDisabled(model.modelId)"
                       />
-                      <span
-                        >启用时一并同步
-                        {{ model.changes?.length }} 项远端发现更新（保留手动配置）</span
-                      >
+                      <span>
+                        启用时一并同步 {{ model.changes?.length }} 项远端发现更新（保留手动配置）
+                      </span>
                     </label>
+                    <ModelSyncDiffPanel
+                      v-if="expandedDiffIds.has(model.modelId) && model.changes?.length"
+                      :changes="model.changes"
+                      :options="updateOptionsFor(model.modelId)"
+                      :provider-type="selectedProviderType"
+                      @update:options="setUpdateOptions(model.modelId, $event)"
+                    />
                   </div>
                 </template>
                 <template #end>
                   <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end" @click.stop>
                     <VTag>本地已禁用</VTag>
+                    <VTag v-if="formatRecommendedActionLabel(model.recommendedAction)">
+                      {{ formatRecommendedActionLabel(model.recommendedAction) }}
+                    </VTag>
                     <VTag v-if="(model.changes?.length || 0) > 0" color="warning">
                       {{ model.changes?.length }} 项差异
                     </VTag>
                     <VTag :color="selectedEnableIds.has(model.modelId) ? 'primary' : 'neutral'">
                       {{ selectedEnableIds.has(model.modelId) ? '将重新启用' : '保持禁用' }}
                     </VTag>
+                    <VButton
+                      v-if="(model.changes?.length || 0) > 0"
+                      size="sm"
+                      variant="ghost"
+                      @click="toggleDiff(model.modelId)"
+                    >
+                      {{ expandedDiffIds.has(model.modelId) ? '收起差异' : '查看差异' }}
+                    </VButton>
                   </div>
                 </template>
               </VEntity>
@@ -1332,7 +882,7 @@ onMounted(() => {
               isSyncing ||
               isRefreshingCatalog
             "
-            @click="handleSyncClick"
+            @click="submitSync"
           >
             {{ totalPlannedActions > 0 ? `执行同步 (${totalPlannedActions})` : '执行同步' }}
           </VButton>

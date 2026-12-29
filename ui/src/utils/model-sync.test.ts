@@ -2,6 +2,7 @@ import type { DiscoveredModel } from '@/composables/use-models-fetch'
 import {
   classifyDiscoveryModel,
   formatDefaultSlotLabel,
+  formatRecommendedActionLabel,
   formatSyncFieldLabel,
   formatSyncFieldValue,
   referencedDefaultSlotsForModel,
@@ -53,8 +54,11 @@ describe('model-sync utilities', () => {
     ).toBe('disabled')
   })
 
-  it('formats field labels and values cleanly', () => {
+  it('formats field labels, streaming values, and recommended actions cleanly', () => {
     expect(formatSyncFieldLabel('capabilities.language')).toBe('语言能力')
+    expect(formatSyncFieldLabel('streaming')).toBe('流式输出')
+    expect(formatSyncFieldValue('streaming', 'false')).toBe('不支持')
+    expect(formatSyncFieldValue('streaming', 'true')).toBe('支持')
     expect(formatSyncFieldValue('modelType', 'language')).toBe('语言模型')
     expect(formatSyncFieldValue('features', 'streaming,tool-call')).toBe('流式输出、工具调用')
     expect(formatSyncFieldValue('features', '')).toBe('无')
@@ -63,6 +67,8 @@ describe('model-sync utilities', () => {
         adapters: [{ adapterType: 'openai-chat', displayName: 'OpenAI Chat' }],
       }),
     ).toBe('OpenAI Chat')
+    expect(formatRecommendedActionLabel('update')).toBe('建议更新')
+    expect(formatRecommendedActionLabel('enable')).toBe('建议启用')
   })
 
   it('finds referenced default slots for a model name', () => {

@@ -18,6 +18,7 @@ import run.halo.aifoundation.catalog.ModelCatalogMatch;
 import run.halo.aifoundation.extension.AiModel;
 import run.halo.aifoundation.extension.AiProvider;
 import run.halo.aifoundation.extension.ModelParameterConstraints;
+import run.halo.aifoundation.extension.ModelParameterMappings;
 import run.halo.aifoundation.extension.ModelParameterProfile;
 import run.halo.aifoundation.provider.AiProviderType;
 import run.halo.aifoundation.provider.support.AdapterType;
@@ -35,6 +36,16 @@ class ModelSyncMerger {
             List.of(ModelFeature.TOOL_CALL, ModelFeature.STRUCTURED_OUTPUT, ModelFeature.REASONING);
 
     record MergeResult(AiModel merged, boolean changed) {}
+
+    record FeatureMergeContext(
+            AiModel.AiModelSpec localSpec,
+            DiscoveredModel discovered,
+            AiProvider provider,
+            AiProviderType providerType,
+            ModelType targetModelType,
+            @Nullable AdapterType targetAdapterType,
+            @Nullable ModelParameterProfile effectiveCatalogProfile,
+            boolean overwriteManualCapabilities) {}
 
     AiModel buildNewModel(
             AiProvider provider,
@@ -62,24 +73,26 @@ class ModelSyncMerger {
                 : (discovered != null && discovered.modelType() != null ? discovered.modelType() : ModelType.LANGUAGE);
         spec.setModelType(modelType);
 
+        var discoveredEffectiveAdapter = discovered != null ? resolveEffectiveAdapter(discovered, providerType) : null;
         var adapterType = item.adapterType();
         if (adapterType == null && discovered != null && discovered.modelType() == modelType) {
-            adapterType = discovered.adapterType() != null
-                    ? discovered.adapterType()
-                    : providerType.recommendAdapterType(discovered).orElse(null);
+            adapterType = discoveredEffectiveAdapter;
         }
         if (adapterType == null) {
             adapterType = providerType.recommendAdapterType(modelType).orElse(null);
         }
         spec.setAdapterType(adapterType);
 
+        boolean structureMatchesDiscovered =
+                discovered != null && isStructureCompatible(modelType, adapterType, discovered, providerType);
+
         var supportedFeatures = supportedFeaturesFor(providerType, adapterType);
         var requestedFeatures = item.features() != null
                 ? new ArrayList<>(item.features())
-                : (discovered != null ? new ArrayList<>(discovered.features()) : new ArrayList<ModelFeature>());
+                : (structureMatchesDiscovered ? new ArrayList<>(discovered.features()) : new ArrayList<ModelFeature>());
 
         var manualConstraints = copyConstraints(item.parameterConstraints());
-        if (modelType == ModelType.LANGUAGE && discovered != null) {
+        if (modelType == ModelType.LANGUAGE && structureMatchesDiscovered) {
             for (var feature : PARAMETER_FEATURES) {
                 boolean wasIncluded = discovered.features().contains(feature);
                 boolean nowIncluded = requestedFeatures.contains(feature);
@@ -91,9 +104,8 @@ class ModelSyncMerger {
         manualConstraints = filterFeatureSupport(manualConstraints, supportedFeatures);
         spec.setParameterConstraints(manualConstraints);
 
-        var discoveredProfile = discovered != null ? discovered.catalogParameters() : null;
+        var discoveredProfile = structureMatchesDiscovered ? discovered.catalogParameters() : null;
         if (discoveredProfile != null
-                && discovered.modelType() == modelType
                 && adapterType == discoveredProfile.getAdapterType()
                 && Objects.equals(discoveredProfile.getModelId(), item.modelId())) {
             spec.setCatalogParameters(discoveredProfile);
@@ -111,9 +123,11 @@ class ModelSyncMerger {
         if (discovered != null) {
             spec.setDiscoverySource(discovered.source());
             spec.setDiscoveryConfidence(discovered.confidence());
-            applyDiscoveredCapabilitiesForCreate(spec, discovered, modelType, adapterType);
-            if (discovered.catalogMatch() != null && discovered.modelType() == modelType) {
-                spec.setCatalogMatch(reconcileCatalogMatchForCreate(spec, discovered, adapterType));
+            if (structureMatchesDiscovered) {
+                applyDiscoveredCapabilitiesForCreate(spec, discovered, modelType);
+                if (discovered.catalogMatch() != null) {
+                    spec.setCatalogMatch(reconcileCatalogMatchForCreate(spec, discovered, adapterType));
+                }
             }
         } else {
             spec.setDiscoverySource(DiscoverySource.MANUAL);
@@ -133,130 +147,163 @@ class ModelSyncMerger {
             ProviderModelsSyncRequest.ModelSyncUpdateItem options) {
         var originalSpec = existing.getSpec();
         var mergedSpec = copySpec(originalSpec);
-        boolean changed = false;
+        boolean businessChanged = false;
 
+        var originalModelType = originalSpec.getModelType();
+        var originalAdapterType = originalSpec.getAdapterType();
         var discoveredAdapter = resolveEffectiveAdapter(discovered, providerType);
-        var targetModelType = originalSpec.getModelType();
-        var targetAdapterType = originalSpec.getAdapterType();
+        var targetModelType = originalModelType;
+        var targetAdapterType = originalAdapterType;
 
         if (options.syncStructure()) {
             if (discovered.modelType() != null && targetModelType != discovered.modelType()) {
                 mergedSpec.setModelType(discovered.modelType());
                 targetModelType = discovered.modelType();
-                changed = true;
+                businessChanged = true;
             }
             if (discoveredAdapter != null && targetAdapterType != discoveredAdapter) {
                 mergedSpec.setAdapterType(discoveredAdapter);
                 targetAdapterType = discoveredAdapter;
-                changed = true;
+                businessChanged = true;
             }
         }
+
+        boolean structureChanged = targetModelType != originalModelType || targetAdapterType != originalAdapterType;
+        boolean structureCompatible =
+                isStructureCompatible(targetModelType, targetAdapterType, discovered, providerType);
 
         if (options.syncDisplayName()
                 && discovered.displayName() != null
                 && !discovered.displayName().isBlank()
                 && !Objects.equals(originalSpec.getDisplayName(), discovered.displayName())) {
             mergedSpec.setDisplayName(discovered.displayName());
-            changed = true;
+            businessChanged = true;
         }
 
         var languageManual = isLanguageDomainManual(originalSpec);
         var imageManual = isImageDomainManual(originalSpec);
 
-        // Merge capabilities per domain while preserving manual overrides unless explicitly opted in.
-        if (mergeCapabilities(
-                originalSpec, mergedSpec, discovered, targetModelType, languageManual, imageManual, options)) {
-            changed = true;
-        }
-
-        // Update catalogParameters if compatible with target model/adapter.
-        var desiredCatalogParameters = compatibleCatalogParameters(
-                discovered.catalogParameters(),
-                provider,
-                providerType,
-                mergedSpec.getModelId(),
-                targetModelType,
-                targetAdapterType);
-        if (desiredCatalogParameters != null) {
-            if (!Objects.equals(originalSpec.getCatalogParameters(), desiredCatalogParameters)) {
-                mergedSpec.setCatalogParameters(desiredCatalogParameters);
-                changed = true;
+        // Only merge structure-dependent fields when target structure aligns with discovered structure.
+        if (structureCompatible) {
+            if (mergeCapabilities(
+                    originalSpec, mergedSpec, discovered, targetModelType, languageManual, imageManual, options)) {
+                businessChanged = true;
             }
-        } else if (options.syncStructure()
-                && originalSpec.getCatalogParameters() != null
-                && !matchesIdentity(
-                        originalSpec.getCatalogParameters(),
-                        providerType.getProviderType(),
-                        mergedSpec.getModelId(),
-                        targetAdapterType)) {
-            mergedSpec.setCatalogParameters(null);
-            changed = true;
-        }
 
-        // Merge features while honoring parameterConstraints and manual language domain protection.
-        var desiredFeatures = computeMergedFeatures(
-                originalSpec,
-                discovered,
-                provider,
-                providerType,
-                targetModelType,
-                targetAdapterType,
-                desiredCatalogParameters != null ? desiredCatalogParameters : mergedSpec.getCatalogParameters(),
-                options.overwriteManualCapabilities());
-        if (!sameFeatureSet(originalSpec.getFeatures(), desiredFeatures)) {
-            mergedSpec.setFeatures(desiredFeatures);
-            changed = true;
-        }
-
-        // Update discovery provenance when non-manual or explicitly overwriting.
-        var existingSource = originalSpec.getDiscoverySource();
-        if (existingSource != DiscoverySource.MANUAL || options.overwriteManualCapabilities()) {
-            if (discovered.source() != null && existingSource != discovered.source()) {
-                mergedSpec.setDiscoverySource(discovered.source());
-                changed = true;
+            var desiredCatalogParameters = compatibleCatalogParameters(
+                    discovered.catalogParameters(),
+                    provider,
+                    providerType,
+                    mergedSpec.getModelId(),
+                    targetModelType,
+                    targetAdapterType);
+            if (desiredCatalogParameters != null) {
+                if (!Objects.equals(originalSpec.getCatalogParameters(), desiredCatalogParameters)) {
+                    mergedSpec.setCatalogParameters(desiredCatalogParameters);
+                    businessChanged = true;
+                }
+            } else if (structureChanged
+                    && originalSpec.getCatalogParameters() != null
+                    && !matchesIdentity(
+                            originalSpec.getCatalogParameters(),
+                            providerType.getProviderType(),
+                            mergedSpec.getModelId(),
+                            targetAdapterType)) {
+                mergedSpec.setCatalogParameters(null);
+                businessChanged = true;
             }
-            if (discovered.confidence() != null && originalSpec.getDiscoveryConfidence() != discovered.confidence()) {
-                mergedSpec.setDiscoveryConfidence(discovered.confidence());
-                changed = true;
+
+            var featureCtx = new FeatureMergeContext(
+                    originalSpec,
+                    discovered,
+                    provider,
+                    providerType,
+                    targetModelType,
+                    targetAdapterType,
+                    desiredCatalogParameters != null ? desiredCatalogParameters : mergedSpec.getCatalogParameters(),
+                    options.overwriteManualCapabilities());
+            var desiredFeatures = computeMergedFeatures(featureCtx);
+            if (!sameFeatureSet(originalSpec.getFeatures(), desiredFeatures)) {
+                mergedSpec.setFeatures(desiredFeatures);
+                businessChanged = true;
             }
         }
 
-        // Update catalogMatch provenance when modelType matches.
-        if (discovered.catalogMatch() != null && targetModelType == discovered.modelType()) {
-            var nextCatalogMatch = filterCatalogMatchForMerge(
-                    discovered.catalogMatch(),
-                    mergedSpec,
-                    languageManual && !options.overwriteManualCapabilities(),
-                    imageManual && !options.overwriteManualCapabilities());
-            if (!catalogMatchEffectivelyEqual(originalSpec.getCatalogMatch(), nextCatalogMatch) && changed) {
-                mergedSpec.setCatalogMatch(nextCatalogMatch);
+        // Clear stale capabilities/catalog metadata when structure switched away from previous modelType/adapterType.
+        if (structureChanged) {
+            clearIncompatibleCapabilitiesOnStructureChange(mergedSpec, targetModelType);
+            if (originalSpec.getCatalogParameters() != null
+                    && !matchesIdentity(
+                            mergedSpec.getCatalogParameters(),
+                            providerType.getProviderType(),
+                            mergedSpec.getModelId(),
+                            targetAdapterType)) {
+                mergedSpec.setCatalogParameters(null);
             }
-        } else if (options.syncStructure()
-                && targetModelType != discovered.modelType()
-                && originalSpec.getCatalogMatch() != null) {
-            mergedSpec.setCatalogMatch(null);
-            changed = true;
+        }
+
+        // Update provenance fields only alongside actual business changes so planner and merger stay aligned.
+        if (businessChanged) {
+            var existingSource = originalSpec.getDiscoverySource();
+            if (existingSource != DiscoverySource.MANUAL || options.overwriteManualCapabilities()) {
+                if (discovered.source() != null) {
+                    mergedSpec.setDiscoverySource(discovered.source());
+                }
+                if (discovered.confidence() != null) {
+                    mergedSpec.setDiscoveryConfidence(discovered.confidence());
+                }
+            }
+
+            if (structureCompatible && discovered.catalogMatch() != null) {
+                mergedSpec.setCatalogMatch(filterCatalogMatchForMerge(
+                        discovered.catalogMatch(),
+                        mergedSpec,
+                        languageManual && !options.overwriteManualCapabilities(),
+                        imageManual && !options.overwriteManualCapabilities()));
+            } else if (structureChanged && originalSpec.getCatalogMatch() != null) {
+                mergedSpec.setCatalogMatch(null);
+            }
         }
 
         var merged = new AiModel();
         merged.setMetadata(existing.getMetadata());
         merged.setSpec(mergedSpec);
-        return new MergeResult(merged, changed);
+        return new MergeResult(merged, businessChanged);
     }
 
-    List<ModelFeature> computeMergedFeatures(
+    boolean isStructureCompatible(
+            @Nullable ModelType targetModelType,
+            @Nullable AdapterType targetAdapterType,
+            DiscoveredModel discovered,
+            AiProviderType providerType) {
+        if (discovered.modelType() != null && targetModelType != discovered.modelType()) {
+            return false;
+        }
+        var discoveredAdapter = resolveEffectiveAdapter(discovered, providerType);
+        return discoveredAdapter == null || targetAdapterType == null || targetAdapterType == discoveredAdapter;
+    }
+
+    boolean isStreamingProtected(
             AiModel.AiModelSpec localSpec,
             DiscoveredModel discovered,
-            AiProvider provider,
             AiProviderType providerType,
-            ModelType targetModelType,
-            @Nullable AdapterType targetAdapterType,
-            @Nullable ModelParameterProfile effectiveCatalogProfile,
-            boolean overwriteManualCapabilities) {
+            @Nullable AdapterType targetAdapterType) {
+        if (localSpec.getModelType() != ModelType.LANGUAGE) {
+            return false;
+        }
+        var localFeatures = localSpec.getFeatures() != null ? localSpec.getFeatures() : List.<ModelFeature>of();
+        if (localFeatures.contains(ModelFeature.STREAMING)) {
+            return false;
+        }
         var supported = supportedFeaturesFor(providerType, targetAdapterType);
-        if (targetModelType != ModelType.LANGUAGE) {
+        return discovered.features().contains(ModelFeature.STREAMING) && supported.contains(ModelFeature.STREAMING);
+    }
+
+    List<ModelFeature> computeMergedFeatures(FeatureMergeContext ctx) {
+        var supported = supportedFeaturesFor(ctx.providerType(), ctx.targetAdapterType());
+        if (ctx.targetModelType() != ModelType.LANGUAGE) {
             var result = new LinkedHashSet<ModelFeature>();
-            for (var f : discovered.features()) {
+            for (var f : ctx.discovered().features()) {
                 if (supported.contains(f)) {
                     result.add(f);
                 }
@@ -264,25 +311,32 @@ class ModelSyncMerger {
             return List.copyOf(result);
         }
 
-        var localFeatures = localSpec.getFeatures() != null ? localSpec.getFeatures() : List.<ModelFeature>of();
+        var localFeatures =
+                ctx.localSpec().getFeatures() != null ? ctx.localSpec().getFeatures() : List.<ModelFeature>of();
         var merged = new LinkedHashSet<ModelFeature>();
-        for (var f : discovered.features()) {
+        for (var f : ctx.discovered().features()) {
             if (supported.contains(f)) {
                 merged.add(f);
             }
         }
 
-        if (isLanguageDomainManual(localSpec) && !overwriteManualCapabilities) {
-            preserveFeature(merged, localFeatures, ModelFeature.VISION, supported);
-            preserveFeature(merged, localFeatures, ModelFeature.AUDIO_INPUT, supported);
+        if (!ctx.overwriteManualCapabilities()) {
+            // Preserve administrator's disabled streaming choice unless explicitly opted in.
+            if (!localFeatures.contains(ModelFeature.STREAMING)) {
+                merged.remove(ModelFeature.STREAMING);
+            }
+            if (isLanguageDomainManual(ctx.localSpec())) {
+                preserveFeature(merged, localFeatures, ModelFeature.VISION, supported);
+                preserveFeature(merged, localFeatures, ModelFeature.AUDIO_INPUT, supported);
+            }
         }
 
         return applyConstraintFeatures(
                 List.copyOf(merged),
-                effectiveCatalogProfile,
-                localSpec.getParameterConstraints(),
-                provider.getSpec() != null ? provider.getSpec().getParameterMappings() : null,
-                localSpec.getParameterMappings(),
+                ctx.effectiveCatalogProfile(),
+                ctx.localSpec().getParameterConstraints(),
+                ctx.provider().getSpec() != null ? ctx.provider().getSpec().getParameterMappings() : null,
+                ctx.localSpec().getParameterMappings(),
                 supported);
     }
 
@@ -352,6 +406,36 @@ class ModelSyncMerger {
         return setA.equals(setB);
     }
 
+    private void clearIncompatibleCapabilitiesOnStructureChange(AiModel.AiModelSpec spec, ModelType targetModelType) {
+        if (spec.getCapabilities() == null && spec.getCapabilitySources() == null) {
+            return;
+        }
+        var currentCaps = spec.getCapabilities();
+        var lang = targetModelType == ModelType.LANGUAGE && currentCaps != null ? currentCaps.getLanguage() : null;
+        var img = targetModelType == ModelType.IMAGE_GENERATION && currentCaps != null
+                ? currentCaps.getImageGeneration()
+                : null;
+        var langSource =
+                targetModelType == ModelType.LANGUAGE ? effectiveLanguageSource(spec) : CapabilitySource.UNKNOWN;
+        var imgSource =
+                targetModelType == ModelType.IMAGE_GENERATION ? effectiveImageSource(spec) : CapabilitySource.UNKNOWN;
+        var sources = ModelCapabilitySources.builder()
+                .language(langSource)
+                .imageGeneration(imgSource)
+                .build();
+        spec.setCapabilitySources(sources);
+        if (lang == null && img == null) {
+            spec.setCapabilities(null);
+        } else {
+            spec.setCapabilities(ModelCapabilities.builder()
+                    .decision(currentCaps != null ? currentCaps.getDecision() : null)
+                    .language(lang)
+                    .imageGeneration(img)
+                    .sources(sources)
+                    .build());
+        }
+    }
+
     private boolean mergeCapabilities(
             AiModel.AiModelSpec original,
             AiModel.AiModelSpec target,
@@ -377,7 +461,9 @@ class ModelSyncMerger {
                 var discoveredLangSource = discovered.capabilitySources() != null
                         ? discovered.capabilitySources().getLanguage()
                         : CapabilitySource.UNKNOWN;
-                if (!Objects.equals(nextLang, desiredLang) || nextLangSource != discoveredLangSource) {
+                boolean contentChanged = !Objects.equals(nextLang, desiredLang);
+                boolean releasingManual = languageManual && options.overwriteManualCapabilities();
+                if (contentChanged || releasingManual) {
                     nextLang = desiredLang;
                     nextLangSource = discoveredLangSource != null ? discoveredLangSource : CapabilitySource.UNKNOWN;
                     changed = true;
@@ -392,7 +478,9 @@ class ModelSyncMerger {
                 var discoveredImgSource = discovered.capabilitySources() != null
                         ? discovered.capabilitySources().getImageGeneration()
                         : CapabilitySource.UNKNOWN;
-                if (!Objects.equals(nextImg, desiredImg) || nextImgSource != discoveredImgSource) {
+                boolean contentChanged = !Objects.equals(nextImg, desiredImg);
+                boolean releasingManual = imageManual && options.overwriteManualCapabilities();
+                if (contentChanged || releasingManual) {
                     nextImg = desiredImg;
                     nextImgSource = discoveredImgSource != null ? discoveredImgSource : CapabilitySource.UNKNOWN;
                     changed = true;
@@ -417,7 +505,7 @@ class ModelSyncMerger {
     }
 
     private void applyDiscoveredCapabilitiesForCreate(
-            AiModel.AiModelSpec spec, DiscoveredModel discovered, ModelType modelType, @Nullable AdapterType adapter) {
+            AiModel.AiModelSpec spec, DiscoveredModel discovered, ModelType modelType) {
         if (discovered.capabilities() == null && discovered.capabilitySources() == null) {
             return;
         }
@@ -531,18 +619,6 @@ class ModelSyncMerger {
         return new ModelCatalogMatch(match.providerId(), match.modelId(), match.fetchedAt(), List.copyOf(fields));
     }
 
-    private boolean catalogMatchEffectivelyEqual(@Nullable ModelCatalogMatch a, @Nullable ModelCatalogMatch b) {
-        if (a == null && b == null) {
-            return true;
-        }
-        if (a == null || b == null) {
-            return false;
-        }
-        return Objects.equals(a.providerId(), b.providerId())
-                && Objects.equals(a.modelId(), b.modelId())
-                && Objects.equals(a.fields(), b.fields());
-    }
-
     @Nullable
     ModelParameterProfile compatibleCatalogParameters(
             @Nullable ModelParameterProfile profile,
@@ -561,7 +637,13 @@ class ModelSyncMerger {
     }
 
     private boolean matchesIdentity(
-            ModelParameterProfile profile, String providerType, String modelId, @Nullable AdapterType adapterType) {
+            @Nullable ModelParameterProfile profile,
+            String providerType,
+            String modelId,
+            @Nullable AdapterType adapterType) {
+        if (profile == null) {
+            return false;
+        }
         return Objects.equals(profile.getModelId(), modelId)
                 && Objects.equals(profile.getProviderType(), providerType)
                 && profile.getAdapterType() == adapterType;
@@ -571,8 +653,8 @@ class ModelSyncMerger {
             List<ModelFeature> baseFeatures,
             @Nullable ModelParameterProfile catalogProfile,
             @Nullable ModelParameterConstraints manualConstraints,
-            @Nullable run.halo.aifoundation.extension.ModelParameterMappings providerMappings,
-            @Nullable run.halo.aifoundation.extension.ModelParameterMappings modelMappings,
+            @Nullable ModelParameterMappings providerMappings,
+            @Nullable ModelParameterMappings modelMappings,
             Set<ModelFeature> supportedFeatures) {
         var result = new LinkedHashSet<>(baseFeatures);
         var reasoningOverride = hasReasoningOverride(providerMappings) || hasReasoningOverride(modelMappings);
@@ -595,14 +677,14 @@ class ModelSyncMerger {
         return List.copyOf(result);
     }
 
-    private boolean hasReasoningOverride(@Nullable run.halo.aifoundation.extension.ModelParameterMappings mappings) {
+    private boolean hasReasoningOverride(@Nullable ModelParameterMappings mappings) {
         if (mappings == null
                 || mappings.getLanguage() == null
                 || mappings.getLanguage().getReasoning() == null) {
             return false;
         }
         var mode = mappings.getLanguage().getReasoning().getMode();
-        return mode != null && mode != run.halo.aifoundation.extension.ModelParameterMappings.Mode.INHERIT;
+        return mode != null && mode != ModelParameterMappings.Mode.INHERIT;
     }
 
     private void preserveFeature(

@@ -156,6 +156,41 @@ class ProviderModelSyncServiceTest {
                 .verifyComplete();
     }
 
+    @Test
+    void syncRejectsUpdateWhenLocalModelIdDoesNotMatchRequestedModelId() {
+        when(secretResolver.resolveApiKey(any())).thenReturn(Mono.just("sk-test"));
+        when(providerType.discoverModels(provider, "sk-test"))
+                .thenReturn(Mono.just(List.of(new DiscoveredModel(
+                        "gpt-4o",
+                        "GPT-4o",
+                        ModelType.LANGUAGE,
+                        Set.of(ModelFeature.STREAMING),
+                        AdapterType.OPENAI_CHAT,
+                        DiscoverySource.REMOTE,
+                        DiscoveryConfidence.HIGH))));
+
+        var existingOther = model("m-gpt-4-1", "openai-prod", "gpt-4.1", true);
+        when(client.fetch(AiModel.class, "m-gpt-4-1")).thenReturn(Mono.just(existingOther));
+
+        var request = new ProviderModelsSyncRequest(
+                List.of(),
+                List.of(new ProviderModelsSyncRequest.ModelSyncUpdateItem("m-gpt-4-1", "gpt-4o", true, false, false)),
+                List.of(),
+                List.of(),
+                List.of());
+
+        StepVerifier.create(syncService.syncModels(provider, providerType, request))
+                .assertNext(response -> {
+                    assertThat(response.updated()).isEmpty();
+                    assertThat(response.failed()).hasSize(1);
+                    assertThat(response.failed().get(0).name()).isEqualTo("m-gpt-4-1");
+                    assertThat(response.failed().get(0).message()).contains("does not match requested modelId");
+                })
+                .verifyComplete();
+
+        verify(writeService, never()).update(any(), any());
+    }
+
     private AiModel model(String name, String providerName, String modelId, boolean enabled) {
         var m = new AiModel();
         var meta = new Metadata();

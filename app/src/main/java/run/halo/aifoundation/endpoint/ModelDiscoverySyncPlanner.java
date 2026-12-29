@@ -188,6 +188,16 @@ class ModelDiscoverySyncPlanner {
                     ModelSyncChangeImpact.OVERWRITE_MANUAL));
         }
 
+        // Only evaluate structure-dependent diffs when local structure matches discovered structure.
+        if (!merger.isStructureCompatible(spec.getModelType(), spec.getAdapterType(), dm, providerType)) {
+            return List.copyOf(changes);
+        }
+
+        if (merger.isStreamingProtected(spec, dm, providerType, spec.getAdapterType())) {
+            changes.add(new ModelSyncFieldChange(
+                    "streaming", "false", "true", true, ModelSyncChangeImpact.OVERWRITE_MANUAL));
+        }
+
         var effectiveCatalogProfile = merger.compatibleCatalogParameters(
                 dm.catalogParameters(),
                 provider,
@@ -195,7 +205,7 @@ class ModelDiscoverySyncPlanner {
                 spec.getModelId(),
                 spec.getModelType(),
                 spec.getAdapterType());
-        var desiredFeatures = merger.computeMergedFeatures(
+        var featureCtx = new ModelSyncMerger.FeatureMergeContext(
                 spec,
                 dm,
                 provider,
@@ -204,6 +214,7 @@ class ModelDiscoverySyncPlanner {
                 spec.getAdapterType(),
                 effectiveCatalogProfile != null ? effectiveCatalogProfile : spec.getCatalogParameters(),
                 false);
+        var desiredFeatures = merger.computeMergedFeatures(featureCtx);
         if (!merger.sameFeatureSet(spec.getFeatures(), desiredFeatures)) {
             changes.add(new ModelSyncFieldChange(
                     "features",

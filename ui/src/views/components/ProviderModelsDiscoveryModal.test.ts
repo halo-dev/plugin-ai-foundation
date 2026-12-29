@@ -358,4 +358,79 @@ describe('discovery catalog refresh and sync workflow', () => {
     })
     wrapper.unmount()
   })
+
+  it('allows inspecting field diffs and override options in the disabled tab before enabling with sync', async () => {
+    discoveryData.value = {
+      models: [
+        model('gpt-4o', ['streaming', 'tool-call'], {
+          syncStatus: 'changed',
+          recommendedAction: 'enable',
+          localModel: {
+            name: 'm-disabled-gpt-4o',
+            displayName: '我的离线 GPT-4o',
+            enabled: false,
+            modelType: 'language',
+          },
+          changes: [
+            {
+              field: 'streaming',
+              localValue: 'false',
+              discoveredValue: 'true',
+              protectedByManualOverride: true,
+              impact: 'overwrite-manual',
+            },
+          ],
+        }),
+      ],
+      missingModels: [],
+    }
+
+    const wrapper = mountDiscovery()
+    const disabledTab = wrapper.findAll('button[role="tab"]')[2]
+    expect(disabledTab.attributes('aria-selected')).toBe('true')
+    expect(wrapper.text()).toContain('建议启用')
+
+    // Expand diff panel on disabled model and check overwrite manual capability option
+    const viewDiffBtn = wrapper.findAll('button').find((b) => b.text().trim() === '查看差异')!
+    await viewDiffBtn.trigger('click')
+    expect(wrapper.text()).toContain('流式输出')
+    expect(wrapper.text()).toContain('跳过保护')
+
+    // Select disabled model to enable, opt in to also sync, and opt in to overwrite manual capabilities
+    await wrapper.findAll('input[type="checkbox"]')[0].setValue(true)
+    await wrapper.findAll('input[type="checkbox"]')[1].setValue(true)
+    await wrapper.findAll('input[type="checkbox"]')[2].setValue(true)
+
+    const syncButton = wrapper.findAll('button').find((b) => b.text().trim() === '执行同步 (1)')!
+    await syncButton.trigger('click')
+
+    expect(Dialog.warning).toHaveBeenCalledTimes(1)
+    const dialogArg = vi.mocked(Dialog.warning).mock.calls[0][0] as {
+      description: string
+      onConfirm: () => Promise<void>
+    }
+    expect(dialogArg.description).toContain('覆盖管理员手动配置')
+
+    await dialogArg.onConfirm()
+    await flushPromises()
+    expect(aiConsoleApiClient.provider.syncProviderModels).toHaveBeenCalledWith({
+      name: 'openai-prod',
+      providerModelsSyncRequest: {
+        create: [],
+        update: [
+          {
+            name: 'm-disabled-gpt-4o',
+            modelId: 'gpt-4o',
+            syncDisplayName: false,
+            overwriteManualCapabilities: true,
+            syncStructure: false,
+          },
+        ],
+        enableNames: ['m-disabled-gpt-4o'],
+        disableNames: [],
+        deleteNames: [],
+      },
+    })
+    wrapper.unmount()
+  })
 })
