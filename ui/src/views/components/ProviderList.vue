@@ -32,7 +32,11 @@ watch(
 </script>
 
 <template>
-  <VCard flush full-height class=":uno: h-full">
+  <VCard
+    flush
+    class=":uno: h-full min-h-0 sm:h-auto"
+    :body-class="['flex', 'flex-1', 'min-h-0', 'flex-col']"
+  >
     <template #header>
       <div class=":uno: px-4 py-3 flex gap-3 w-full items-center justify-between">
         <div>
@@ -47,7 +51,7 @@ watch(
       </div>
     </template>
 
-    <div class=":uno: bg-surface-subtle flex flex-col h-full min-h-0">
+    <div class=":uno: bg-surface-subtle flex flex-1 flex-col min-h-0">
       <VLoading v-if="isLoading" />
 
       <div
@@ -57,7 +61,7 @@ watch(
         <VEmpty title="暂无供应商" message="接入供应商后即可添加模型" />
       </div>
 
-      <div v-else class=":uno: p-2 flex flex-1 flex-col gap-2 overflow-auto">
+      <div v-else class=":uno: p-2 flex flex-1 flex-col gap-2 min-h-0 overflow-auto">
         <ProviderListItem
           :is-selected="selectedProvider === provider.metadata.name"
           v-for="provider in providers"
