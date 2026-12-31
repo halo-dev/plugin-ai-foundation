@@ -11,25 +11,21 @@ withDefaults(
 </script>
 
 <template>
-  <VAccordion
-    class=":uno: mt-4"
-    type="single"
-    collapsible
-    variant="bordered"
-    chevron-position="left"
-  >
-    <VAccordionItem value="content" header-as="div">
-      <template #trigger>
-        <span class=":uno: flex gap-3 w-full items-center justify-between">
-          <span class=":uno: font-medium">{{ title }}</span>
-          <span v-if="sourceLabel" class=":uno: text-xs text-foreground-muted font-normal">
-            来源：{{ sourceLabel }}
+  <div>
+    <VAccordion type="single" collapsible variant="bordered" chevron-position="left">
+      <VAccordionItem value="content" header-as="div">
+        <template #trigger>
+          <span class=":uno: flex gap-3 w-full items-center justify-between">
+            <span class=":uno: font-medium">{{ title }}</span>
+            <span v-if="sourceLabel" class=":uno: text-xs text-foreground-muted font-normal">
+              来源：{{ sourceLabel }}
+            </span>
           </span>
-        </span>
-      </template>
-      <div class=":uno: pt-3 space-y-4">
-        <slot />
-      </div>
-    </VAccordionItem>
-  </VAccordion>
+        </template>
+        <div class=":uno: pt-3 space-y-4">
+          <slot />
+        </div>
+      </VAccordionItem>
+    </VAccordion>
+  </div>
 </template>
