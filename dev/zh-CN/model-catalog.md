@@ -83,7 +83,8 @@ GenerateTextRequest request = GenerateTextRequest.builder()
 
 自动匹配要求供应商、模型 ID 和调用接口一致，模型 ID 区分大小写。
 目前支持 OpenAI、DeepSeek、Kimi、百炼、硅基流动、智谱 / Z.AI、豆包、
-OpenRouter、AIHubMix 和 TokenHub 的已适配官方接口；具体模型还需存在于对应目录中。
+OpenRouter、AIHubMix、TokenHub、OpenCode Zen 和 OpenCode Go 的已适配官方接口；
+具体模型还需存在于对应目录中。
 
 自定义代理地址、Coding Plan、通用 OpenAI 兼容供应商、Ollama 和其他私有部署不自动匹配。
 修改 Chat Completions 的聊天路径后，该接口也不使用目录补全。

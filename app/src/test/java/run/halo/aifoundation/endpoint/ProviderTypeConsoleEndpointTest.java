@@ -18,6 +18,8 @@ import run.halo.aifoundation.provider.mimo.MiMoProvider;
 import run.halo.aifoundation.provider.ollama.OllamaProvider;
 import run.halo.aifoundation.provider.openai.OpenAiProvider;
 import run.halo.aifoundation.provider.openailike.OpenAiLikeProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeGoProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeZenProvider;
 import run.halo.aifoundation.provider.openrouter.OpenRouterProvider;
 import run.halo.aifoundation.provider.siliconflow.SiliconFlowProvider;
 import run.halo.aifoundation.provider.support.ProviderClientCache;
@@ -185,6 +187,48 @@ class ProviderTypeConsoleEndpointTest {
                 .value(features -> org.assertj.core.api.Assertions.assertThat(features.toString())
                         .contains("vision", "reasoning")
                         .doesNotContain("audio-input"));
+    }
+
+    @Test
+    void listProviderTypes_includesOpenCodeZenAndGoMetadata() {
+        when(providerClientCache.getProviderTypeMap())
+                .thenReturn(Map.of(
+                        "opencode", new OpenCodeZenProvider(),
+                        "opencode-go", new OpenCodeGoProvider()));
+
+        webTestClient
+                .get()
+                .uri("/provider-types")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].providerType")
+                .isEqualTo("opencode")
+                .jsonPath("$[0].displayName")
+                .isEqualTo("OpenCode Zen")
+                .jsonPath("$[0].defaultBaseUrl")
+                .isEqualTo("https://opencode.ai/inference")
+                .jsonPath("$[0].completionsPath")
+                .isEqualTo("/openai/v1/chat/completions")
+                .jsonPath("$[0].chatEndpointPath")
+                .isEqualTo("/openai/v1/chat/completions")
+                .jsonPath("$[0].supportedAdapterTypes[0]")
+                .isEqualTo("opencode-responses")
+                .jsonPath("$[0].supportedAdapterTypes[3]")
+                .isEqualTo("opencode-embedding")
+                .jsonPath("$[0].supportedAdapterTypes[4]")
+                .isEqualTo("opencode-system-one")
+                .jsonPath("$[0].adapters[?(@.adapterType == 'opencode-system-one')].modelType")
+                .isEqualTo("decision")
+                .jsonPath("$[1].providerType")
+                .isEqualTo("opencode-go")
+                .jsonPath("$[1].displayName")
+                .isEqualTo("OpenCode Go")
+                .jsonPath("$[1].defaultBaseUrl")
+                .isEqualTo("https://opencode.ai/inference/go")
+                .jsonPath("$[1].adapters[?(@.adapterType == 'opencode-messages')].displayName")
+                .isEqualTo("Messages API");
     }
 
     @Test

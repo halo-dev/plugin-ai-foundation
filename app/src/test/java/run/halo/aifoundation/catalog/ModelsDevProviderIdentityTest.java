@@ -13,6 +13,8 @@ import run.halo.aifoundation.provider.deepseek.DeepSeekProvider;
 import run.halo.aifoundation.provider.kimi.KimiProvider;
 import run.halo.aifoundation.provider.minimax.MiniMaxProvider;
 import run.halo.aifoundation.provider.openai.OpenAiProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeGoProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeZenProvider;
 import run.halo.aifoundation.provider.openrouter.OpenRouterProvider;
 import run.halo.aifoundation.provider.siliconflow.SiliconFlowProvider;
 import run.halo.aifoundation.provider.support.AdapterType;
@@ -257,6 +259,55 @@ class ModelsDevProviderIdentityTest {
         }
         assertThat(ModelsDevProviderIdentity.matches(
                         provider(null), type, bundle.catalog().find("zhipuai", "glm-4.7"), AdapterType.ZHIPU_MESSAGES))
+                .isTrue();
+    }
+
+    @Test
+    void matchesOpenCodeZenAndGoCatalogProtocols() throws Exception {
+        var catalog = ModelsDevCatalog.parse(new ObjectMapper().readTree("""
+            {"opencode":{"id":"opencode","models":{
+              "chat":{"id":"chat","type":"chat","api":{
+                "chat-completions":{"base_url":"https://opencode.ai/inference/openai/v1"},
+                "responses":{"base_url":"https://opencode.ai/inference/openai/v1"},
+                "messages":{"base_url":"https://opencode.ai/inference/anthropic/v1"}}},
+              "embed":{"id":"embed","type":"embedding","api":{
+                "embeddings":{"base_url":"https://opencode.ai/inference/openai/v1"}}}}},
+             "opencode-go":{"id":"opencode-go","models":{
+              "chat":{"id":"chat","type":"chat","api":{
+                "chat-completions":{"base_url":"https://opencode.ai/inference/go/openai/v1"},
+                "messages":{"base_url":"https://opencode.ai/inference/go/anthropic/v1"}}}}}}
+            """));
+        var zen = new OpenCodeZenProvider();
+        var go = new OpenCodeGoProvider();
+        var zenProvider = provider(null);
+        var goProvider = provider(null);
+
+        assertThat(ModelsDevProviderIdentity.resolve(zenProvider, zen)).isEqualTo("opencode");
+        assertThat(ModelsDevProviderIdentity.resolve(goProvider, go)).isEqualTo("opencode-go");
+        var zenChat = catalog.find("opencode", "chat");
+        assertThat(ModelsDevProviderIdentity.matches(zenProvider, zen, zenChat, AdapterType.OPENCODE_CHAT))
+                .isTrue();
+        assertThat(ModelsDevProviderIdentity.matches(zenProvider, zen, zenChat, AdapterType.OPENCODE_RESPONSES))
+                .isTrue();
+        assertThat(ModelsDevProviderIdentity.matches(zenProvider, zen, zenChat, AdapterType.OPENCODE_MESSAGES))
+                .isTrue();
+        assertThat(ModelsDevProviderIdentity.matches(
+                        zenProvider, zen, catalog.find("opencode", "embed"), AdapterType.OPENCODE_EMBEDDING))
+                .isTrue();
+        assertThat(ModelsDevProviderIdentity.matches(
+                        zenProvider, zen, catalog.find("opencode-go", "chat"), AdapterType.OPENCODE_CHAT))
+                .isFalse();
+        var goChat = catalog.find("opencode-go", "chat");
+        assertThat(ModelsDevProviderIdentity.matches(goProvider, go, goChat, AdapterType.OPENCODE_CHAT))
+                .isTrue();
+        assertThat(ModelsDevProviderIdentity.matches(goProvider, go, goChat, AdapterType.OPENCODE_MESSAGES))
+                .isTrue();
+        assertThat(ModelsDevProviderIdentity.matches(goProvider, go, zenChat, AdapterType.OPENCODE_CHAT))
+                .isFalse();
+
+        var configuredOpenAiBase = provider("https://opencode.ai/inference/go/openai/v1/");
+        assertThat(ModelsDevProviderIdentity.resolve(configuredOpenAiBase, go)).isEqualTo("opencode-go");
+        assertThat(ModelsDevProviderIdentity.matches(configuredOpenAiBase, go, goChat, AdapterType.OPENCODE_MESSAGES))
                 .isTrue();
     }
 }

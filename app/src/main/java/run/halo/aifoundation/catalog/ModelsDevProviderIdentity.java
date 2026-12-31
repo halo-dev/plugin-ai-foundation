@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import run.halo.aifoundation.extension.AiProvider;
 import run.halo.aifoundation.provider.AiProviderType;
 import run.halo.aifoundation.provider.dashscope.DashScopeEndpointResolver;
+import run.halo.aifoundation.provider.opencode.OpenCodeEndpointResolver;
 import run.halo.aifoundation.provider.support.AdapterProtocol;
 import run.halo.aifoundation.provider.support.AdapterType;
 import run.halo.aifoundation.provider.zhipu.ZhiPuEndpointResolver;
@@ -30,7 +31,15 @@ final class ModelsDevProviderIdentity {
             new Identity("doubao", "https://ark.cn-beijing.volces.com/api/v3", "volcengine"),
             new Identity("openrouter", "https://openrouter.ai/api/v1", "openrouter"),
             new Identity("aihubmix", "https://aihubmix.com/v1", "aihubmix"),
-            new Identity("tokenhub", "https://tokenhub.tencentmaas.com/v1", "tencent-tokenhub"));
+            new Identity("tokenhub", "https://tokenhub.tencentmaas.com/v1", "tencent-tokenhub"),
+            new Identity("opencode", "https://opencode.ai/inference", "opencode"),
+            new Identity("opencode", "https://opencode.ai/inference/openai/v1", "opencode"),
+            new Identity("opencode", "https://opencode.ai/inference/anthropic/v1", "opencode"),
+            new Identity("opencode", "https://opencode.ai/inference/systemone/v1", "opencode"),
+            new Identity("opencode-go", "https://opencode.ai/inference/go", "opencode-go"),
+            new Identity("opencode-go", "https://opencode.ai/inference/go/openai/v1", "opencode-go"),
+            new Identity("opencode-go", "https://opencode.ai/inference/go/anthropic/v1", "opencode-go"),
+            new Identity("opencode-go", "https://opencode.ai/inference/go/systemone/v1", "opencode-go"));
 
     private ModelsDevProviderIdentity() {}
 
@@ -83,6 +92,9 @@ final class ModelsDevProviderIdentity {
             case DASHSCOPE_MESSAGES -> new DashScopeEndpointResolver(providerEndpoint).messagesBaseUrl() + "/v1";
             case ZHIPU_MESSAGES -> new ZhiPuEndpointResolver(providerEndpoint).messagesBaseUrl();
             case DASHSCOPE_IMAGE -> new DashScopeEndpointResolver(providerEndpoint).nativeBaseUrl();
+            case OPENCODE_CHAT, OPENCODE_RESPONSES, OPENCODE_EMBEDDING ->
+                new OpenCodeEndpointResolver(providerEndpoint).openaiBaseUrl();
+            case OPENCODE_MESSAGES -> new OpenCodeEndpointResolver(providerEndpoint).anthropicBaseUrl();
             default -> providerEndpoint;
         };
     }
@@ -98,7 +110,8 @@ final class ModelsDevProviderIdentity {
                     SILICONFLOW_EMBEDDING,
                     ZHIPU_EMBEDDING,
                     AIHUBMIX_EMBEDDING,
-                    TOKENHUB_EMBEDDING -> "/embeddings";
+                    TOKENHUB_EMBEDDING,
+                    OPENCODE_EMBEDDING -> "/embeddings";
             case RERANK -> "/rerank";
             default ->
                 switch (adapter.getProtocol()) {
@@ -121,7 +134,8 @@ final class ModelsDevProviderIdentity {
                     SILICONFLOW_EMBEDDING,
                     ZHIPU_EMBEDDING,
                     AIHUBMIX_EMBEDDING,
-                    TOKENHUB_EMBEDDING -> "embeddings";
+                    TOKENHUB_EMBEDDING,
+                    OPENCODE_EMBEDDING -> "embeddings";
             case RERANK -> "rerank";
             default -> protocol(adapter.getProtocol());
         };
