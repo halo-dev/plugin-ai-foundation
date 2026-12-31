@@ -65,7 +65,7 @@ const creationModalVisible = shallowRef(false)
 <template>
   <VCard :body-class="['!p-0']">
     <template #header>
-      <div class=":uno: flex flex-col gap-3 w-full sm:flex-row sm:items-center">
+      <div class=":uno: px-4 py-3 flex flex-col gap-3 w-full sm:flex-row sm:items-center">
         <div class=":uno: flex-1 min-w-0">
           <div class=":uno: text-sm text-gray-950 font-semibold">模型列表</div>
           <div class=":uno: text-xs text-gray-500 mt-0.5">

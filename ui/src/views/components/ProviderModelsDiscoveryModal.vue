@@ -42,7 +42,6 @@ import {
   VModal,
   VSegmentedControl,
   VSpace,
-  VTabbar,
   VTag,
 } from '@halo-dev/components'
 import { useFuse } from '@vueuse/integrations/useFuse'
@@ -207,8 +206,8 @@ const allCurrentSelected = computed(
 const currentNewGroups = computed(() => groupDiscoveredModels(currentTabModels.value))
 const modelTypeOptions = computed(() => modelTypeOptionsForProviderType(selectedProviderType.value))
 
-const tabbarItems = computed(() =>
-  tabs.value.map((tab) => ({ id: tab.key, label: tab.label, badge: tab.count })),
+const tabSegmentOptions = computed(() =>
+  tabs.value.map((tab) => ({ value: tab.key, label: tab.label, badge: tab.count })),
 )
 
 const TAB_HINTS: Record<Exclude<DiscoverySyncTab, 'missing'>, string> = {
@@ -324,17 +323,19 @@ onMounted(() => {
     >
       <!-- Compact toolbar: tabs + search + catalog status on one row -->
       <div
-        class=":uno: px-3 py-2 border-b border-gray-100 flex flex-none flex-col gap-2 items-stretch sm:py-0 sm:flex-row sm:gap-3 sm:items-center sm:justify-between"
+        class=":uno: px-4 py-2 border-b border-gray-100 flex flex-none flex-wrap gap-2 items-center justify-between"
       >
-        <VTabbar
-          :active-id="activeTab"
-          :items="tabbarItems"
-          size="sm"
-          class=":uno: w-full !border-b-0 sm:flex-1 sm:w-auto"
-          @change="onTabChange"
-        />
+        <div class=":uno: sync-tab-scroll :uno: max-w-full w-full overflow-x-auto sm:w-auto">
+          <VSegmentedControl
+            :model-value="activeTab"
+            :options="tabSegmentOptions"
+            size="sm"
+            aria-label="同步状态分组"
+            @update:model-value="onTabChange"
+          />
+        </div>
         <div
-          class=":uno: flex gap-1 w-full items-center justify-between sm:flex-none sm:w-auto sm:justify-end"
+          class=":uno: flex gap-2 w-full items-center justify-between sm:flex-none sm:w-auto sm:justify-end"
         >
           <div class=":uno: flex-1 sm:flex-none sm:w-56">
             <SearchInput
@@ -528,7 +529,7 @@ onMounted(() => {
                         v-for="item in featureOptionsFor(model)"
                         :key="item.value"
                         type="button"
-                        class=":uno: text-xs px-2 border rounded-md inline-flex h-7 cursor-pointer transition items-center"
+                        class=":uno: text-xs px-2 border rounded-md inline-flex h-8 cursor-pointer transition items-center"
                         :class="
                           isFeatureEnabled(model, item.value)
                             ? ':uno: border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
@@ -629,7 +630,7 @@ onMounted(() => {
                 </div>
               </template>
               <template v-if="expandedDiffIds.has(model.modelId) && model.changes?.length" #footer>
-                <div class=":uno: px-4 pb-3 pl-12 border-b border-gray-100 bg-gray-50/60 sm:pl-14">
+                <div class=":uno: p-3 border-b border-gray-100 bg-gray-50">
                   <ModelSyncDiffPanel
                     :changes="model.changes"
                     :options="updateOptionsFor(model.modelId)"
@@ -710,15 +711,13 @@ onMounted(() => {
                 </VEntityField>
               </template>
               <template #end>
-                <div class=":uno: flex items-center justify-end">
-                  <VSegmentedControl
-                    :model-value="missingActionFor(item.name)"
-                    :options="missingSegmentOptions"
-                    size="sm"
-                    :aria-label="`${item.displayName || item.modelId} 处理方式`"
-                    @update:model-value="setMissingAction(item.name, $event as MissingModelAction)"
-                  />
-                </div>
+                <VSegmentedControl
+                  :model-value="missingActionFor(item.name)"
+                  :options="missingSegmentOptions"
+                  size="sm"
+                  :aria-label="`${item.displayName || item.modelId} 处理方式`"
+                  @update:model-value="setMissingAction(item.name, $event as MissingModelAction)"
+                />
               </template>
             </VEntity>
           </VEntityContainer>
@@ -804,6 +803,14 @@ onMounted(() => {
 </template>
 
 <style>
+.sync-tab-scroll {
+  scrollbar-width: none;
+}
+
+.sync-tab-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 @media (max-width: 640px) {
   [data-discovery-modal] .discovery-row {
     display: block;
@@ -825,6 +832,10 @@ onMounted(() => {
 
   [data-discovery-modal] .discovery-row .segmented-control {
     width: 100%;
+  }
+
+  [data-discovery-modal] .discovery-row .segmented-control .segmented-control-item {
+    flex: 1;
   }
 }
 </style>

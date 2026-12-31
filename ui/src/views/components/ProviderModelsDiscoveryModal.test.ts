@@ -83,29 +83,6 @@ vi.mock('@halo-dev/components', async () => {
     VSpace: container,
     VStatusDot: container,
     VTag: container,
-    VTabbar: def({
-      props: ['activeId', 'items'],
-      emits: ['change'],
-      setup(props, { emit }) {
-        return () =>
-          render(
-            'div',
-            { role: 'tablist' },
-            (props.items as { id: string; label: string; badge?: number }[]).map((item) =>
-              render(
-                'div',
-                {
-                  key: item.id,
-                  role: 'tab',
-                  'aria-selected': String(item.id === props.activeId),
-                  onClick: () => emit('change', item.id),
-                },
-                `${item.label} ${item.badge ?? ''}`,
-              ),
-            ),
-          )
-      },
-    }),
     VSegmentedControl: def({
       props: ['modelValue', 'options'],
       emits: ['update:modelValue'],
@@ -118,6 +95,8 @@ vi.mock('@halo-dev/components', async () => {
                 'button',
                 {
                   type: 'button',
+                  'data-value': option.value,
+                  'aria-pressed': String(props.modelValue === option.value),
                   onClick: () => emit('update:modelValue', option.value),
                 },
                 option.label,
@@ -371,8 +350,8 @@ describe('discovery catalog refresh and sync workflow', () => {
 
     const wrapper = mountDiscovery()
     // Auto-selects 'changed' tab when 'new' is empty
-    const changedTab = wrapper.findAll('[role="tab"]')[1]
-    expect(changedTab.attributes('aria-selected')).toBe('true')
+    const changedTab = wrapper.get('button[data-value="changed"]')
+    expect(changedTab.attributes('aria-pressed')).toBe('true')
 
     // Model with only manual-protected displayName diff is not preselected
     expect(
@@ -383,7 +362,7 @@ describe('discovery catalog refresh and sync workflow', () => {
     ).toBeDefined()
 
     // Switch to missing tab and mark 'm-old' as disable
-    const missingTab = wrapper.findAll('[role="tab"]')[4]
+    const missingTab = wrapper.get('button[data-value="missing"]')
     await missingTab.trigger('click')
     const disableButton = wrapper.findAll('button').find((b) => b.text().trim() === '禁用')!
     await disableButton.trigger('click')
@@ -441,8 +420,8 @@ describe('discovery catalog refresh and sync workflow', () => {
     }
 
     const wrapper = mountDiscovery()
-    const disabledTab = wrapper.findAll('[role="tab"]')[2]
-    expect(disabledTab.attributes('aria-selected')).toBe('true')
+    const disabledTab = wrapper.get('button[data-value="disabled"]')
+    expect(disabledTab.attributes('aria-pressed')).toBe('true')
     expect(wrapper.text()).toContain('建议启用')
 
     // Expand diff panel on disabled model and check overwrite manual capability option

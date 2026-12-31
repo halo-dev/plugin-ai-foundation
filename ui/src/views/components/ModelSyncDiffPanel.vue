@@ -113,12 +113,12 @@ function updateOption(key: keyof ModelSyncUpdateOptions, checked: boolean) {
       </div>
     </div>
     <div class=":uno: overflow-x-auto">
-      <table class=":uno: text-xs text-left min-w-[560px] w-full border-collapse table-fixed">
+      <table class=":uno: text-xs text-left w-full border-collapse table-fixed">
         <colgroup>
-          <col class=":uno: w-28" />
+          <col class=":uno: w-20 sm:w-28" />
           <col />
           <col />
-          <col class=":uno: w-24" />
+          <col class=":uno: w-20 sm:w-24" />
         </colgroup>
         <thead>
           <tr class=":uno: text-gray-500 border-b border-gray-100 bg-gray-50/40">
@@ -152,7 +152,7 @@ function updateOption(key: keyof ModelSyncUpdateOptions, checked: boolean) {
                 >
                   <span
                     v-if="token.added"
-                    class=":uno: text-[11px] text-blue-700 mx-0.5 px-1.5 py-0.5 rounded bg-blue-50 inline-block"
+                    class=":uno: text-[11px] text-blue-700 mx-0.5 px-1.5 py-0.5 rounded bg-blue-50 inline-block whitespace-nowrap"
                   >
                     +{{ token.label }}
                   </span>
