@@ -37,6 +37,8 @@ import run.halo.aifoundation.provider.support.ModelFeature;
 import run.halo.aifoundation.provider.support.ModelType;
 import run.halo.aifoundation.provider.support.ProviderClientCache;
 import run.halo.aifoundation.provider.support.SecretResolver;
+import run.halo.aifoundation.setting.DefaultModelSlotStore;
+import run.halo.aifoundation.setting.DefaultModelSlots;
 import run.halo.app.extension.Metadata;
 import run.halo.app.extension.ReactiveExtensionClient;
 
@@ -46,6 +48,7 @@ class ProviderConsoleEndpointTest {
     private final ProviderClientCache providerClientCache = mock(ProviderClientCache.class);
     private final SecretResolver secretResolver = mock(SecretResolver.class);
     private final ModelsDevCatalogService catalogService = mock(ModelsDevCatalogService.class);
+    private final DefaultModelSlotStore defaultModelSlotStore = mock(DefaultModelSlotStore.class);
     private AiProviderType openAiType;
 
     private WebTestClient webTestClient;
@@ -64,6 +67,7 @@ class ProviderConsoleEndpointTest {
                         AdapterType.OPENAI_IMAGE));
         when(providerClientCache.getProviderTypeMap()).thenReturn(Map.of("openai", openAiType));
         when(providerClientCache.getProviderType("openai")).thenReturn(openAiType);
+        when(defaultModelSlotStore.get()).thenReturn(Mono.just(new DefaultModelSlots()));
 
         var endpoint = new ProviderConsoleEndpoint(
                 client,
@@ -71,7 +75,8 @@ class ProviderConsoleEndpointTest {
                 secretResolver,
                 new ParameterMappingValidator(new ParameterMappingTemplateRegistry()),
                 new ModelCatalogEnricher(catalogService),
-                catalogService);
+                catalogService,
+                defaultModelSlotStore);
         webTestClient = WebTestClient.bindToRouterFunction(endpoint.endpoint())
                 .configureClient()
                 .build();
@@ -545,6 +550,133 @@ class ProviderConsoleEndpointTest {
                 .isEqualTo("embedding")
                 .jsonPath("$.models[1].adapterType")
                 .isEqualTo("openai-embedding");
+    }
+
+    @Test
+    void discoverModels_includesSyncStatusChangesAndMissingModels() {
+        var provider = provider("openai-prod", "openai");
+        var localExisting = model("openai-prod", "gpt-4");
+        localExisting.getSpec().setDisplayName("My GPT-4");
+        localExisting.getSpec().setEnabled(true);
+        localExisting.getSpec().setModelType(ModelType.LANGUAGE);
+        localExisting.getSpec().setAdapterType(AdapterType.OPENAI_CHAT);
+        localExisting.getSpec().setFeatures(List.of(ModelFeature.STREAMING));
+        localExisting.getSpec().setDiscoverySource(DiscoverySource.REMOTE);
+
+        var localMissing = model("openai-prod", "gpt-3.5-turbo");
+        localMissing.getSpec().setDisplayName("GPT-3.5 Turbo");
+        localMissing.getSpec().setEnabled(true);
+        localMissing.getSpec().setModelType(ModelType.LANGUAGE);
+        localMissing.getSpec().setAdapterType(AdapterType.OPENAI_CHAT);
+        localMissing.getSpec().setDiscoverySource(DiscoverySource.REMOTE);
+
+        var localManualMissing = model("openai-prod", "custom-ft");
+        localManualMissing.getSpec().setDisplayName("Custom FT");
+        localManualMissing.getSpec().setEnabled(true);
+        localManualMissing.getSpec().setModelType(ModelType.LANGUAGE);
+        localManualMissing.getSpec().setAdapterType(AdapterType.OPENAI_CHAT);
+        localManualMissing.getSpec().setFeatures(List.of(ModelFeature.STREAMING));
+        localManualMissing.getSpec().setDiscoverySource(DiscoverySource.MANUAL);
+
+        when(client.fetch(AiProvider.class, "openai-prod")).thenReturn(Mono.just(provider));
+        when(client.listAll(eq(AiModel.class), any(), any()))
+                .thenReturn(Flux.just(localExisting, localMissing, localManualMissing));
+        var slots = new DefaultModelSlots();
+        slots.setLanguageModelName(localMissing.getMetadata().getName());
+        when(defaultModelSlotStore.get()).thenReturn(Mono.just(slots));
+        when(secretResolver.resolveApiKey(isNull())).thenReturn(Mono.just("sk-test"));
+        when(openAiType.getSupportedFeatures(any()))
+                .thenReturn(List.of(ModelFeature.STREAMING, ModelFeature.TOOL_CALL));
+        when(openAiType.discoverModels(provider, "sk-test"))
+                .thenReturn(Mono.just(List.of(
+                        new DiscoveredModel(
+                                "gpt-4",
+                                "GPT-4",
+                                ModelType.LANGUAGE,
+                                Set.of(ModelFeature.STREAMING, ModelFeature.TOOL_CALL),
+                                AdapterType.OPENAI_CHAT,
+                                DiscoverySource.REMOTE,
+                                DiscoveryConfidence.HIGH),
+                        new DiscoveredModel(
+                                "gpt-4o",
+                                "GPT-4o",
+                                ModelType.LANGUAGE,
+                                Set.of(ModelFeature.STREAMING),
+                                AdapterType.OPENAI_CHAT,
+                                DiscoverySource.REMOTE,
+                                DiscoveryConfidence.HIGH))));
+
+        webTestClient
+                .get()
+                .uri("/providers/openai-prod/discover-models")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.summary.totalDiscovered")
+                .isEqualTo(2)
+                .jsonPath("$.summary.newCount")
+                .isEqualTo(1)
+                .jsonPath("$.summary.changedCount")
+                .isEqualTo(1)
+                .jsonPath("$.summary.missingCount")
+                .isEqualTo(2)
+                .jsonPath("$.models[0].syncStatus")
+                .isEqualTo("changed")
+                .jsonPath("$.models[0].localModel.name")
+                .isEqualTo("openai-prod-gpt-4")
+                .jsonPath("$.models[1].syncStatus")
+                .isEqualTo("new")
+                .jsonPath("$.missingModels[0].modelId")
+                .isEqualTo("gpt-3.5-turbo")
+                .jsonPath("$.missingModels[0].likelyManual")
+                .isEqualTo(false)
+                .jsonPath("$.missingModels[0].referencedDefaultSlots[0]")
+                .isEqualTo("language")
+                .jsonPath("$.missingModels[1].modelId")
+                .isEqualTo("custom-ft")
+                .jsonPath("$.missingModels[1].likelyManual")
+                .isEqualTo(true)
+                .jsonPath("$.models[0].changes")
+                .value(changes -> assertThat(((List<?>) changes)
+                                .stream()
+                                        .map(c -> (Object) ((Map<?, ?>) c).get("field"))
+                                        .toList())
+                        .contains("displayName", "features"));
+    }
+
+    @Test
+    void syncModels_executesBatchDisableAndDeleteWithoutRemoteDiscovery() {
+        var provider = provider("openai-prod", "openai");
+        var m1 = model("openai-prod", "old-1");
+        m1.getSpec().setEnabled(true);
+        var m2 = model("openai-prod", "old-2");
+        m2.getSpec().setEnabled(true);
+
+        when(client.fetch(AiProvider.class, "openai-prod")).thenReturn(Mono.just(provider));
+        when(client.fetch(AiModel.class, "openai-prod-old-1")).thenReturn(Mono.just(m1));
+        when(client.fetch(AiModel.class, "openai-prod-old-2")).thenReturn(Mono.just(m2));
+        when(client.update(any(AiModel.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(client.delete(m2)).thenReturn(Mono.just(m2));
+
+        webTestClient
+                .post()
+                .uri("/providers/openai-prod/models/sync")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ProviderModelsSyncRequest(
+                        List.of(), List.of(), List.of(), List.of("openai-prod-old-1"), List.of("openai-prod-old-2")))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.disabled[0]")
+                .isEqualTo("openai-prod-old-1")
+                .jsonPath("$.deleted[0]")
+                .isEqualTo("openai-prod-old-2")
+                .jsonPath("$.failed.length()")
+                .isEqualTo(0);
+
+        verify(openAiType, never()).discoverModels(any(), any());
     }
 
     @Test

@@ -1,16 +1,21 @@
 <script lang="ts" setup>
 import type { AiProvider } from '@/api/generated'
+import { useDefaultModelSlotsFetch } from '@/composables/use-default-model-slots-fetch'
+import { useModelBatchActions } from '@/composables/use-model-batch-actions'
 import { useModelsFetch } from '@/composables/use-models-fetch'
 import {
   IconAddCircle,
+  IconCheck,
+  IconDeleteBin,
+  IconForbidLine,
   VButton,
   VCard,
-  VDropdown,
-  VDropdownItem,
   VEmpty,
   VEntityContainer,
+  VListToolbar,
   VLoading,
 } from '@halo-dev/components'
+import { useFuse } from '@vueuse/integrations/useFuse'
 import { computed, shallowRef } from 'vue'
 import ModelCreationModal from './ModelCreationModal.vue'
 import ProviderModelListItem from './ProviderModelListItem.vue'
@@ -25,8 +30,38 @@ const providerName = computed(() => props.provider.metadata.name)
 const { data: models, isLoading } = useModelsFetch({
   providerName,
 })
+const { data: defaultSlots } = useDefaultModelSlotsFetch()
 
-const modelCount = computed(() => models.value?.length || 0)
+const keyword = shallowRef('')
+const allModels = computed(() => models.value || [])
+
+const { results } = useFuse(keyword, allModels, {
+  fuseOptions: {
+    keys: ['spec.displayName', 'spec.modelId', 'metadata.name'],
+    threshold: 0.3,
+  },
+})
+
+const filteredModels = computed(() => {
+  if (!keyword.value) {
+    return allModels.value
+  }
+  return results.value.map((r) => r.item)
+})
+
+const {
+  selectedCount,
+  isOperating,
+  isSelected,
+  toggleSelection,
+  toggleAllVisible,
+  clearSelection,
+  handleBatchEnable,
+  handleBatchDisable,
+  handleBatchDelete,
+} = useModelBatchActions(filteredModels, defaultSlots)
+
+const modelCount = computed(() => allModels.value.length)
 const discoveryModalVisible = shallowRef(false)
 const creationModalVisible = shallowRef(false)
 </script>
@@ -38,46 +73,86 @@ const creationModalVisible = shallowRef(false)
           <div class=":uno: text-sm text-gray-950 font-semibold">模型列表</div>
           <div class=":uno: text-xs text-gray-500 mt-0.5">
             当前供应商下共 {{ modelCount }} 个模型
+            <template v-if="keyword"> · 找到 {{ filteredModels.length }} 个</template>
           </div>
         </div>
-        <VDropdown>
-          <VButton color="neutral" variant="solid" size="sm">
+        <div class=":uno: flex flex-wrap gap-2 items-center">
+          <VButton size="sm" @click="discoveryModalVisible = true">从供应商同步</VButton>
+          <VButton color="neutral" variant="solid" size="sm" @click="creationModalVisible = true">
             <template #icon>
               <IconAddCircle />
             </template>
             添加模型
           </VButton>
-          <template #popper>
-            <VDropdownItem @click="discoveryModalVisible = true">从供应商获取</VDropdownItem>
-            <VDropdownItem @click="creationModalVisible = true">手动添加</VDropdownItem>
-          </template>
-        </VDropdown>
+        </div>
       </div>
+    </template>
+
+    <template #toolbar>
+      <VListToolbar
+        v-if="modelCount > 0"
+        selectable
+        :selected-count="selectedCount"
+        :item-count="filteredModels.length"
+        :refreshable="false"
+        batch-actions-placement="action-bar"
+        @select-all-change="toggleAllVisible"
+        @clear-selection="clearSelection"
+      >
+        <template #batchActions>
+          <VButton color="primary" variant="soft" :loading="isOperating" @click="handleBatchEnable">
+            <template #icon>
+              <IconCheck />
+            </template>
+            启用
+          </VButton>
+          <VButton variant="ghost" :loading="isOperating" @click="handleBatchDisable">
+            <template #icon>
+              <IconForbidLine />
+            </template>
+            禁用
+          </VButton>
+          <VButton color="danger" variant="ghost" :loading="isOperating" @click="handleBatchDelete">
+            <template #icon>
+              <IconDeleteBin />
+            </template>
+            删除
+          </VButton>
+        </template>
+        <template #search>
+          <SearchInput v-model="keyword" sync placeholder="筛选当前供应商下的模型..." />
+        </template>
+      </VListToolbar>
     </template>
 
     <VLoading v-if="isLoading" />
 
     <VEmpty
-      v-else-if="models?.length === 0"
+      v-else-if="modelCount === 0"
       title="暂无模型"
-      message="你可以从供应商获取或者手动添加模型"
+      message="你可以从供应商发现并同步或者手动添加模型"
     >
       <template #actions>
         <div class=":uno: flex flex-wrap gap-2 justify-center">
-          <VButton
-            color="neutral"
-            variant="solid"
-            @click="discoveryModalVisible = true"
-          >
-            从供应商获取
+          <VButton color="neutral" variant="solid" @click="discoveryModalVisible = true">
+            从供应商同步
           </VButton>
           <VButton @click="creationModalVisible = true">手动添加</VButton>
         </div>
       </template>
     </VEmpty>
 
+    <VEmpty v-else-if="filteredModels.length === 0" title="无匹配结果" message="未找到匹配的模型" />
+
     <VEntityContainer v-else>
-      <ProviderModelListItem v-for="model in models" :key="model.metadata.name" :model="model" />
+      <ProviderModelListItem
+        v-for="model in filteredModels"
+        :key="model.metadata.name"
+        :model="model"
+        selectable
+        :selected="isSelected(model.metadata.name)"
+        @toggle-select="toggleSelection"
+      />
     </VEntityContainer>
   </VCard>
 

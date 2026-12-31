@@ -1,8 +1,13 @@
 <script lang="ts" setup>
+import { useDefaultModelSlotsFetch } from '@/composables/use-default-model-slots-fetch'
+import { useModelBatchActions } from '@/composables/use-model-batch-actions'
 import { useModelsFetch } from '@/composables/use-models-fetch'
 import { AI_FOUNDATION_ROUTE_NAMES } from '@/routes'
 import { MODEL_FEATURE_OPTIONS, MODEL_TYPE_OPTIONS } from '@/types'
 import {
+  IconCheck,
+  IconDeleteBin,
+  IconForbidLine,
   VButton,
   VCard,
   VEmpty,
@@ -19,6 +24,7 @@ import { useRouter } from 'vue-router'
 import AllModelListItem from './components/AllModelListItem.vue'
 
 const { data, isLoading, isFetching, refetch } = useModelsFetch({})
+const { data: defaultSlots } = useDefaultModelSlotsFetch()
 const router = useRouter()
 
 const keyword = useRouteQuery<string>('keyword', '')
@@ -56,6 +62,18 @@ const filteredModels = computed(() => {
   })
 })
 
+const {
+  selectedCount,
+  isOperating,
+  isSelected,
+  toggleSelection,
+  toggleAllVisible,
+  clearSelection,
+  handleBatchEnable,
+  handleBatchDisable,
+  handleBatchDelete,
+} = useModelBatchActions(filteredModels, defaultSlots)
+
 const hasFilters = computed(() => !!(modelTypeFilter.value || featureFilter.value))
 
 const resultText = computed(() => {
@@ -85,11 +103,46 @@ function openProviderConfig() {
             <div class=":uno: text-xs text-gray-500">{{ resultText }}</div>
           </div>
           <VListToolbar
+            selectable
+            :selected-count="selectedCount"
             :item-count="filteredModels.length"
             :refreshing="isFetching"
+            batch-actions-placement="action-bar"
+            @select-all-change="toggleAllVisible"
+            @clear-selection="clearSelection"
             @clear-filters="handleClearFilters"
             @refresh="refetch()"
           >
+            <template #batchActions>
+              <VButton
+                color="primary"
+                variant="soft"
+                :loading="isOperating"
+                @click="handleBatchEnable"
+              >
+                <template #icon>
+                  <IconCheck />
+                </template>
+                启用
+              </VButton>
+              <VButton variant="ghost" :loading="isOperating" @click="handleBatchDisable">
+                <template #icon>
+                  <IconForbidLine />
+                </template>
+                禁用
+              </VButton>
+              <VButton
+                color="danger"
+                variant="ghost"
+                :loading="isOperating"
+                @click="handleBatchDelete"
+              >
+                <template #icon>
+                  <IconDeleteBin />
+                </template>
+                删除
+              </VButton>
+            </template>
             <template #search>
               <SearchInput sync v-model="keyword" />
             </template>
@@ -134,6 +187,9 @@ function openProviderConfig() {
             v-for="model in filteredModels"
             :key="model.metadata.name"
             :model="model"
+            selectable
+            :selected="isSelected(model.metadata.name)"
+            @toggle-select="toggleSelection"
           />
         </VEntityContainer>
       </Transition>

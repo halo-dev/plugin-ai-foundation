@@ -3,36 +3,37 @@ import { aiConsoleApiClient } from '@/api'
 import type {
   AiModel,
   AiModelSpecAdapterTypeEnum,
-  AiModelSpecFeaturesEnum,
   AiProvider,
-  ModelParameterConstraints,
+  MissingLocalModelItem,
 } from '@/api/generated'
+import { useDiscoveredModelProfiles } from '@/composables/use-discovered-model-profiles'
 import {
-  QK_MODELS,
   useDiscoverModelsFetch,
   useModelCatalogStatusFetch,
   type DiscoveredModel,
 } from '@/composables/use-models-fetch'
+import { useProviderModelSync } from '@/composables/use-provider-model-sync'
 import { useProviderTypesFetch } from '@/composables/use-provider-types-fetch'
+import { discoverySourceLabel, modelTypeLabel } from '@/types'
 import {
   capabilityDomainSource,
   capabilitySourceLabel,
   capabilitySummaryLabels,
 } from '@/utils/capabilities'
 import { setFocus } from '@/utils/focus'
+import { groupDiscoveredModels, modelTypeOptionsForProviderType } from '@/utils/model'
 import {
-  adapterOptionsForProviderType,
-  createModelFromDiscovered,
-  discoveredModelProfileForProviderType,
-  groupDiscoveredModels,
-  modelFeatureOptionsForProviderType,
-  modelImportFailureMessage,
-  modelTypeOptionsForProviderType,
-  summarizeModelImportResults,
-  type DiscoveredModelProfiles,
-} from '@/utils/model'
-import { parameterFeatures, withFeatureSupport } from '@/utils/model-feature-support'
+  classifyDiscoveryModel,
+  formatDefaultSlotLabel,
+  formatRecommendedActionLabel,
+  hasBreakingChange,
+  matchesDiscoveredModelKeyword,
+  matchesMissingModelKeyword,
+  type DiscoverySyncTab,
+  type MissingModelAction,
+} from '@/utils/model-sync'
 import {
+  IconInformation,
   Toast,
   VButton,
   VEmpty,
@@ -41,15 +42,14 @@ import {
   VEntityField,
   VLoading,
   VModal,
+  VSegmentedControl,
   VSpace,
   VTag,
 } from '@halo-dev/components'
-import { useQueryClient } from '@tanstack/vue-query'
-import { useFuse } from '@vueuse/integrations/useFuse'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import RiCheckLine from '~icons/ri/check-line'
 import ModelCatalogProvenance from './ModelCatalogProvenance.vue'
 import ModelCatalogStatus from './ModelCatalogStatus.vue'
+import ModelSyncDiffPanel from './ModelSyncDiffPanel.vue'
 
 const props = defineProps<{
   provider: AiProvider
@@ -59,37 +59,17 @@ const emit = defineEmits<{
   (event: 'close'): void
 }>()
 
-const queryClient = useQueryClient()
-
 const modal = ref<InstanceType<typeof VModal> | null>(null)
-
 const providerName = computed(() => props.provider.metadata.name || '')
 
-const { data: models, isLoading, refetch: refetchModels } = useDiscoverModelsFetch(providerName)
-const isRefreshingCatalog = ref(false)
+const {
+  data: discoveryData,
+  isLoading,
+  refetch: refetchModels,
+} = useDiscoverModelsFetch(providerName)
+const isRefreshingCatalog = shallowRef(false)
 const { data: catalogStatus, refetch: refetchCatalogStatus } = useModelCatalogStatusFetch()
-const editedModelIds = ref(new Set<string>())
-const featureChoices = ref<Record<string, Partial<Record<AiModelSpecFeaturesEnum, boolean>>>>({})
 
-async function refreshCatalog() {
-  if (isRefreshingCatalog.value || isImporting.value) return
-  isRefreshingCatalog.value = true
-  try {
-    const { data } = await aiConsoleApiClient.provider.refreshModelCatalog()
-    await refetchCatalogStatus()
-    if (data.error) {
-      Toast.warning(data.error)
-    } else {
-      Toast.success('能力目录已刷新')
-    }
-    // Only refresh discovery. Saved models are never updated by this action.
-    await refetchModels()
-  } catch {
-    Toast.warning('能力目录刷新失败，仍可使用当前模型列表')
-  } finally {
-    isRefreshingCatalog.value = false
-  }
-}
 const {
   data: providerTypes,
   isLoading: isLoadingProviderTypes,
@@ -101,168 +81,164 @@ const selectedProviderType = computed(() =>
 )
 
 const keyword = shallowRef('')
+const expandedDiffIds = ref(new Set<string>())
 
-const allModels = computed(() => models.value?.models || [])
-
-const { results } = useFuse(keyword, allModels, {
-  fuseOptions: {
-    keys: ['displayName', 'modelId'],
-    threshold: 0.3,
-  },
-})
-
-const filteredModels = computed(() => {
-  if (!keyword.value) {
-    return allModels.value
-  }
-  return results.value.map((r) => r.item)
-})
-
-const filteredModelGroups = computed(() => groupDiscoveredModels(filteredModels.value))
-
-const selectedModels = ref<Set<string>>(new Set())
-const profileOverrides = ref<DiscoveredModelProfiles>({})
-const isImporting = shallowRef(false)
-const selectedModelCount = computed(() => selectedModels.value.size)
-watch([() => catalogStatus.value?.fetchedAt, isLoading], ([fetchedAt, loading]) => {
-  if (
-    fetchedAt &&
-    fetchedAt !== models.value?.catalog?.fetchedAt &&
-    !loading &&
-    !isRefreshingCatalog.value &&
-    !isImporting.value
-  ) {
-    void refetchModels()
-  }
-})
-const selectedModelsNeedAdapter = computed(() =>
-  allModels.value.some(
-    (model) => selectedModels.value.has(model.modelId) && !profileFor(model).adapterType,
-  ),
+const allModels = computed(() => discoveryData.value?.models || [])
+const missingModels = computed<MissingLocalModelItem[]>(
+  () => discoveryData.value?.missingModels || [],
 )
-const selectedVisibleModelCount = computed(() => {
-  return filteredModels.value.filter((model) => selectedModels.value.has(model.modelId)).length
-})
-const allFilteredSelected = computed(() => {
-  return (
-    filteredModels.value.length > 0 &&
-    selectedVisibleModelCount.value === filteredModels.value.length
-  )
-})
-const resultText = computed(() => {
-  return keyword.value
-    ? `找到 ${filteredModels.value.length} 个模型`
-    : `共 ${allModels.value.length} 个模型`
+
+const newModels = computed(() =>
+  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'new'),
+)
+const changedModels = computed(() =>
+  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'changed'),
+)
+const disabledModels = computed(() =>
+  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'disabled'),
+)
+const upToDateModels = computed(() =>
+  allModels.value.filter((model) => classifyDiscoveryModel(model) === 'upToDate'),
+)
+
+const {
+  profileFor,
+  featureOptionsFor,
+  adapterOptionsFor,
+  setModelType,
+  setAdapterType,
+  isFeatureEnabled,
+  toggleFeature,
+  manualFeatureConstraints,
+} = useDiscoveredModelProfiles({ selectedProviderType, allModels })
+
+const {
+  activeTab,
+  tabs,
+  isSelected,
+  setSelected,
+  toggleSelected,
+  setModelsSelected,
+  isAlsoSync,
+  setAlsoSync,
+  updateOptionsFor,
+  setUpdateOptions,
+  missingActionFor,
+  setMissingAction,
+  disableNonManualUnreferencedMissing,
+  ignoreAllMissing,
+  plannedCreateCount,
+  plannedUpdateCount,
+  plannedEnableCount,
+  plannedDisableItems,
+  plannedDeleteItems,
+  totalPlannedActions,
+  selectedCreatesNeedAdapter,
+  isSyncing,
+  submitSync,
+} = useProviderModelSync({
+  providerName,
+  newModels,
+  changedModels,
+  disabledModels,
+  upToDateModels,
+  missingModels,
+  keyword,
+  profileFor,
+  manualConstraintsFor: manualFeatureConstraints,
+  isLoading,
+  refetchModels,
+  onSyncCompleted: () => modal.value?.close(),
 })
 
+const filteredDiscovered = computed(() =>
+  allModels.value.filter((model) => matchesDiscoveredModelKeyword(model, keyword.value)),
+)
+
+const currentKind = computed(() => (activeTab.value === 'missing' ? 'upToDate' : activeTab.value))
+
+const currentTabModels = computed(() =>
+  activeTab.value === 'missing'
+    ? []
+    : filteredDiscovered.value.filter(
+        (model) => classifyDiscoveryModel(model) === currentKind.value,
+      ),
+)
+
+const filteredMissingModels = computed(() =>
+  missingModels.value.filter((item) => matchesMissingModelKeyword(item, keyword.value)),
+)
+
+const sortedMissingModels = computed(() =>
+  [...filteredMissingModels.value].sort((a, b) => Number(a.likelyManual) - Number(b.likelyManual)),
+)
+
+const adjustedMissingCount = computed(
+  () => missingModels.value.filter((item) => missingActionFor(item.name) !== 'ignore').length,
+)
+
+const currentTabFilteredCount = computed(() =>
+  activeTab.value === 'missing'
+    ? filteredMissingModels.value.length
+    : currentTabModels.value.length,
+)
+
+const currentSelectedCount = computed(
+  () => currentTabModels.value.filter((model) => isSelected(model)).length,
+)
+const allCurrentSelected = computed(
+  () =>
+    currentTabModels.value.length > 0 &&
+    currentSelectedCount.value === currentTabModels.value.length,
+)
+const currentNewGroups = computed(() => groupDiscoveredModels(currentTabModels.value))
 const modelTypeOptions = computed(() => modelTypeOptionsForProviderType(selectedProviderType.value))
 
-function featuresEqual(
-  a: NonNullable<AiModel['spec']['features']>,
-  b: NonNullable<AiModel['spec']['features']>,
-) {
-  return a.length === b.length && a.every((item, index) => item === b[index])
+const tabSegmentOptions = computed(() =>
+  tabs.value.map((tab) => ({ value: tab.key, label: tab.label, badge: tab.count })),
+)
+
+const otherMatchingTabs = computed(() =>
+  keyword.value.trim() && currentTabFilteredCount.value === 0
+    ? tabs.value.filter((tab) => tab.key !== activeTab.value && tab.count > 0)
+    : [],
+)
+
+const TAB_HINTS: Record<Exclude<DiscoverySyncTab, 'missing'>, string> = {
+  new: '默认勾选可直接导入的模型',
+  changed: '手动修改的字段默认保留',
+  disabled: '勾选后重新启用，可同时同步差异',
+  upToDate: '与远端及目录一致，无需操作',
 }
 
-function profileFor(model: DiscoveredModel) {
-  return (
-    profileOverrides.value[model.modelId] ||
-    discoveredModelProfileForProviderType(selectedProviderType.value, model)
-  )
+const missingSegmentOptions: { value: MissingModelAction; label: string }[] = [
+  { value: 'ignore', label: '忽略' },
+  { value: 'disable', label: '禁用' },
+  { value: 'delete', label: '删除' },
+]
+
+const hasAnyData = computed(() => allModels.value.length > 0 || missingModels.value.length > 0)
+
+function onTabChange(value: string | number) {
+  activeTab.value = String(value) as DiscoverySyncTab
 }
 
-function featureOptionsFor(model: DiscoveredModel) {
-  return modelFeatureOptionsForProviderType(
-    selectedProviderType.value,
-    profileFor(model).adapterType,
-  )
+function onModelTypeChange(model: DiscoveredModel, event: Event) {
+  setModelType(model, (event.target as HTMLSelectElement).value as AiModel['spec']['modelType'])
 }
 
-function adapterOptionsFor(model: DiscoveredModel) {
-  return adapterOptionsForProviderType(selectedProviderType.value, profileFor(model).modelType)
+function onAdapterTypeChange(model: DiscoveredModel, event: Event) {
+  setAdapterType(model, (event.target as HTMLSelectElement).value as AiModelSpecAdapterTypeEnum)
 }
 
-function featuresWithChoices(modelId: string, recommended: AiModelSpecFeaturesEnum[] = []) {
-  const features = new Set(recommended)
-  const choices = featureChoices.value[modelId] || {}
-  for (const feature of Object.keys(choices) as AiModelSpecFeaturesEnum[]) {
-    if (choices[feature]) features.add(feature)
-    else features.delete(feature)
-  }
-  return [...features]
+function newModelDescription(model: DiscoveredModel) {
+  const source = discoverySourceLabel(model.source)
+  const idPart = model.displayName && model.displayName !== model.modelId ? model.modelId : ''
+  return [idPart, source].filter(Boolean).join(' · ')
 }
 
-function setModelType(model: DiscoveredModel, event: Event) {
-  editedModelIds.value.add(model.modelId)
-  const current = profileFor(model)
-  const next = discoveredModelProfileForProviderType(selectedProviderType.value, model, {
-    ...current,
-    modelType: (event.target as HTMLSelectElement).value as AiModel['spec']['modelType'],
-    features: featuresWithChoices(model.modelId, current.features),
-  })
-  profileOverrides.value = {
-    ...profileOverrides.value,
-    [model.modelId]: next,
-  }
-}
-
-function setAdapterType(model: DiscoveredModel, event: Event) {
-  editedModelIds.value.add(model.modelId)
-  const current = profileFor(model)
-  profileOverrides.value = {
-    ...profileOverrides.value,
-    [model.modelId]: discoveredModelProfileForProviderType(selectedProviderType.value, model, {
-      ...current,
-      adapterType: (event.target as HTMLSelectElement).value as AiModelSpecAdapterTypeEnum,
-      features: featuresWithChoices(model.modelId, current.features),
-    }),
-  }
-}
-
-function isSelected(model: DiscoveredModel) {
-  return selectedModels.value.has(model.modelId)
-}
-
-function isFeatureEnabled(model: DiscoveredModel, feature: AiModelSpecFeaturesEnum) {
-  return profileFor(model).features.includes(feature)
-}
-
-function toggleFeature(model: DiscoveredModel, feature: AiModelSpecFeaturesEnum) {
-  if (!featureOptionsFor(model).some((item) => item.value === feature)) {
-    return
-  }
-  const profile = profileFor(model)
-  const enabled = !profile.features.includes(feature)
-  featureChoices.value[model.modelId] = {
-    ...featureChoices.value[model.modelId],
-    [feature]: enabled,
-  }
-  let features = profile.features
-  if (!profile.features.includes(feature)) {
-    features = [...profile.features, feature]
-  } else {
-    features = profile.features.filter((item) => item !== feature)
-  }
-  profileOverrides.value = {
-    ...profileOverrides.value,
-    [model.modelId]: {
-      ...profile,
-      features,
-    },
-  }
-}
-
-function manualFeatureConstraints(model: DiscoveredModel) {
-  if (profileFor(model).modelType !== 'language') return undefined
-  let constraints: ModelParameterConstraints | undefined
-  const supportedFeatures = featureOptionsFor(model).map((option) => option.value)
-  for (const feature of parameterFeatures) {
-    const enabled = featureChoices.value[model.modelId]?.[feature]
-    if (enabled !== undefined && supportedFeatures.includes(feature)) {
-      constraints = withFeatureSupport(constraints, feature, enabled)
-    }
-  }
-  return constraints
+function localModelDescription(model: DiscoveredModel) {
+  return `${model.modelId} · 内部 ID: ${model.localModel?.name || ''}`
 }
 
 function capabilitySourceLabels(model: DiscoveredModel) {
@@ -278,109 +254,43 @@ function capabilitySourceLabels(model: DiscoveredModel) {
     .filter(Boolean)
 }
 
-function toggleSelection(model: DiscoveredModel) {
-  if (selectedModels.value.has(model.modelId)) {
-    selectedModels.value.delete(model.modelId)
-  } else {
-    selectedModels.value.add(model.modelId)
-  }
+function toggleDiff(modelId: string) {
+  const next = new Set(expandedDiffIds.value)
+  if (next.has(modelId)) next.delete(modelId)
+  else next.add(modelId)
+  expandedDiffIds.value = next
 }
 
-function toggleFilteredSelection() {
-  const next = new Set(selectedModels.value)
-  if (allFilteredSelected.value) {
-    filteredModels.value.forEach((model) => next.delete(model.modelId))
-  } else {
-    filteredModels.value.forEach((model) => next.add(model.modelId))
-  }
-  selectedModels.value = next
-}
-
-function clearSelection() {
-  selectedModels.value = new Set()
-}
-
-async function handleImport() {
-  if (isImporting.value) return
-
-  const data = allModels.value.filter((model) => selectedModels.value.has(model.modelId))
-
-  if (data.length === 0) return
-
-  isImporting.value = true
+async function refreshCatalog() {
+  if (isRefreshingCatalog.value || isSyncing.value) return
+  isRefreshingCatalog.value = true
   try {
-    const results = await Promise.allSettled(
-      data.map(async (model) => {
-        const newModel = createModelFromDiscovered(
-          providerName.value,
-          model,
-          {
-            ...profileFor(model),
-            parameterConstraints: manualFeatureConstraints(model),
-          },
-          selectedProviderType.value,
-        )
-
-        await aiConsoleApiClient.model.createModel({
-          aiModel: newModel,
-        })
-        return model.modelId
-      }),
-    )
-
-    const { succeeded, failed } = summarizeModelImportResults(data, results)
-
-    if (failed.length > 0) {
-      const failedIds = failed.map(modelImportFailureMessage).join('\n')
-      Toast.warning(`导入完成：成功 ${succeeded} 个，失败 ${failed.length} 个\n${failedIds}`)
+    const { data } = await aiConsoleApiClient.provider.refreshModelCatalog()
+    await refetchCatalogStatus()
+    if (data.error) {
+      Toast.warning(data.error)
     } else {
-      Toast.success(`成功导入 ${succeeded} 个模型`)
+      Toast.success('能力目录已刷新')
     }
-
-    modal.value?.close()
-
-    if (succeeded > 0) {
-      queryClient.invalidateQueries({ queryKey: [QK_MODELS] })
-    }
+    await refetchModels()
+  } catch {
+    Toast.warning('能力目录刷新失败，仍可使用当前模型列表')
   } finally {
-    isImporting.value = false
+    isRefreshingCatalog.value = false
   }
 }
 
-watch(
-  [allModels, selectedProviderType],
-  ([items, providerType]) => {
-    const nextProfiles: DiscoveredModelProfiles = {}
-    for (const model of items) {
-      const previous = editedModelIds.value.has(model.modelId)
-        ? profileOverrides.value[model.modelId]
-        : undefined
-      nextProfiles[model.modelId] = discoveredModelProfileForProviderType(providerType, model, {
-        modelType: previous?.modelType || model.modelType,
-        adapterType: previous?.adapterType || model.adapterType,
-        features: featuresWithChoices(model.modelId, model.features),
-      })
-    }
-    selectedModels.value = new Set(
-      [...selectedModels.value].filter((id) => items.some((item) => item.modelId === id)),
-    )
-    const isUnchanged =
-      Object.keys(nextProfiles).length === Object.keys(profileOverrides.value).length &&
-      Object.entries(nextProfiles).every(([modelId, profile]) => {
-        const existing = profileOverrides.value[modelId]
-        return (
-          existing &&
-          existing.modelType === profile.modelType &&
-          existing.adapterType === profile.adapterType &&
-          featuresEqual(existing.features, profile.features)
-        )
-      })
-    if (!isUnchanged) {
-      profileOverrides.value = nextProfiles
-    }
-  },
-  { immediate: true },
-)
+watch([() => catalogStatus.value?.fetchedAt, isLoading], ([fetchedAt, loading]) => {
+  if (
+    fetchedAt &&
+    fetchedAt !== discoveryData.value?.catalog?.fetchedAt &&
+    !loading &&
+    !isRefreshingCatalog.value &&
+    !isSyncing.value
+  ) {
+    void refetchModels()
+  }
+})
 
 onMounted(() => {
   setFocus('model-discovery-search-input')
@@ -389,54 +299,128 @@ onMounted(() => {
 
 <template>
   <VModal
-    title="从供应商获取模型"
+    :title="
+      selectedProviderType?.displayName
+        ? `从供应商同步模型 · ${selectedProviderType.displayName}`
+        : '从供应商同步模型'
+    "
     ref="modal"
-    :width="920"
+    :width="1040"
     mount-to-body
     :centered="false"
     :body-class="['!p-0']"
     @close="emit('close')"
   >
-    <div class=":uno: bg-gray-50/60 flex flex-col max-h-[72vh] min-h-0">
-      <div class=":uno: px-4 py-3 border-b border-gray-100 bg-white flex-none">
-        <div class=":uno: mb-3 flex flex-col gap-3 sm:flex-row sm:items-start">
-          <div class=":uno: flex-1 min-w-0">
-            <div class=":uno: text-sm text-gray-950 font-semibold">
-              {{ selectedProviderType?.displayName || provider.spec.providerType }}
-            </div>
-            <div class=":uno: text-xs text-gray-500 mt-1 flex flex-wrap gap-2 items-center">
-              <span>{{ resultText }}</span>
-              <span class=":uno: rounded-full bg-gray-300 h-1 w-1"></span>
-              <span>已选择 {{ selectedModelCount }} 个</span>
-            </div>
+    <div
+      class=":uno: bg-white flex flex-col max-h-[calc(100vh-10rem)] min-h-0"
+      data-discovery-modal
+    >
+      <!-- Compact toolbar: tabs + search + catalog status on one row -->
+      <div
+        class=":uno: px-4 py-2 border-b border-gray-100 flex flex-none flex-wrap gap-2 items-center justify-between"
+      >
+        <div class=":uno: sync-tab-scroll :uno: max-w-full w-full overflow-x-auto sm:w-auto">
+          <VSegmentedControl
+            :model-value="activeTab"
+            :options="tabSegmentOptions"
+            size="sm"
+            aria-label="同步状态分组"
+            @update:model-value="onTabChange"
+          />
+        </div>
+        <div
+          class=":uno: flex gap-2 w-full items-center justify-between sm:flex-none sm:w-auto sm:justify-end"
+        >
+          <div class=":uno: flex-1 sm:flex-none sm:w-56">
+            <SearchInput
+              id="model-discovery-search-input"
+              sync
+              v-model="keyword"
+              placeholder="搜索模型名称或 ID"
+            />
           </div>
-          <div class=":uno: flex flex-wrap gap-2 items-center">
+          <ModelCatalogStatus
+            compact
+            :status="catalogStatus"
+            :refreshing="isRefreshingCatalog"
+            :disabled="isSyncing"
+            @refresh="refreshCatalog"
+          />
+        </div>
+      </div>
+
+      <!-- Slim contextual selection bar -->
+      <div
+        v-if="!isLoading && !isLoadingProviderTypes && selectedProviderType && hasAnyData"
+        class=":uno: text-xs text-gray-600 px-4 border-b border-gray-100 bg-gray-50 flex flex-none flex-nowrap gap-2 h-10 items-center justify-between overflow-hidden"
+      >
+        <template v-if="activeTab !== 'missing'">
+          <div class=":uno: flex flex-none gap-2 items-center">
+            <input
+              v-if="activeTab !== 'upToDate'"
+              type="checkbox"
+              aria-label="全选当前分组"
+              :checked="allCurrentSelected"
+              :indeterminate.prop="
+                currentSelectedCount > 0 && currentSelectedCount < currentTabModels.length
+              "
+              :disabled="currentTabModels.length === 0"
+              @change="
+                setModelsSelected(currentTabModels, ($event.target as HTMLInputElement).checked)
+              "
+            />
+            <span v-if="activeTab !== 'upToDate'" class=":uno: tabular-nums">
+              已选 {{ currentSelectedCount }} / {{ currentTabModels.length }}
+            </span>
+            <span v-else>共 {{ currentTabModels.length }} 项</span>
+            <VButton
+              v-if="activeTab !== 'upToDate'"
+              size="sm"
+              variant="ghost"
+              class=":uno: text-xs !px-1 !py-0 !h-auto"
+              :class="currentSelectedCount === 0 ? ':uno: invisible' : ''"
+              :disabled="currentSelectedCount === 0"
+              :tabindex="currentSelectedCount === 0 ? -1 : undefined"
+              @click="setModelsSelected(currentTabModels, false)"
+            >
+              清空
+            </VButton>
+          </div>
+          <span class=":uno: text-gray-500 hidden truncate sm:inline">{{
+            TAB_HINTS[currentKind]
+          }}</span>
+        </template>
+
+        <template v-else>
+          <span>
+            默认全部忽略 · {{ missingModels.length }} 个未返回
+            <template v-if="adjustedMissingCount > 0">
+              · 已调整 {{ adjustedMissingCount }} 项</template
+            >
+          </span>
+          <div class=":uno: flex gap-2 items-center">
             <VButton
               size="sm"
-              @click="toggleFilteredSelection"
-              :disabled="filteredModels.length === 0"
+              variant="ghost"
+              v-tooltip="'仅禁用非手动添加且未被默认模型引用的模型'"
+              :disabled="filteredMissingModels.length === 0"
+              @click="disableNonManualUnreferencedMissing(filteredMissingModels)"
             >
-              {{ allFilteredSelected ? '取消当前选择' : '选择所有' }}
+              禁用未引用项
             </VButton>
-            <VButton size="sm" @click="clearSelection" :disabled="selectedModelCount === 0">
-              清空选择
+            <VButton
+              size="sm"
+              variant="ghost"
+              :disabled="filteredMissingModels.length === 0"
+              @click="ignoreAllMissing(filteredMissingModels)"
+            >
+              全部忽略
             </VButton>
           </div>
-        </div>
-        <SearchInput
-          id="model-discovery-search-input"
-          sync
-          v-model="keyword"
-          placeholder="搜索模型名称或供应商模型 ID..."
-        />
+        </template>
       </div>
-      <ModelCatalogStatus
-        :status="catalogStatus"
-        :refreshing="isRefreshingCatalog"
-        :disabled="isImporting"
-        @refresh="refreshCatalog"
-      />
-      <div class=":uno: flex-1 min-h-0 overflow-y-auto">
+
+      <div class=":uno: bg-white flex-1 min-h-0 overflow-y-auto">
         <VLoading v-if="isLoading || isLoadingProviderTypes" />
         <div
           v-else-if="isProviderTypesError || !selectedProviderType"
@@ -445,164 +429,434 @@ onMounted(() => {
           <span>无法加载供应商接口信息</span>
           <VButton size="sm" @click="refetchProviderTypes()">重试</VButton>
         </div>
-        <VEmpty v-else-if="allModels.length === 0" title="无数据" message="无法获取到模型列表" />
+        <VEmpty v-else-if="!hasAnyData" title="无数据" message="无法获取到模型列表" />
         <VEmpty
-          v-else-if="filteredModels.length === 0"
-          title="无匹配结果"
-          message="未找到匹配的模型"
-        />
-        <div v-else class=":uno: p-3 flex flex-col gap-3">
-          <section
-            v-for="group in filteredModelGroups"
-            :key="group.key"
-            class=":uno: border border-gray-100 rounded-lg bg-white overflow-hidden"
-          >
+          v-else-if="currentTabFilteredCount === 0"
+          :title="keyword.trim() ? '当前分组无匹配' : '当前分组暂无模型'"
+          :message="
+            keyword.trim()
+              ? otherMatchingTabs.length
+                ? '以下分组有匹配模型'
+                : '未找到匹配的模型'
+              : '可以切换到其他分组查看'
+          "
+        >
+          <template v-if="otherMatchingTabs.length" #actions>
+            <div class=":uno: flex flex-wrap gap-2 justify-center">
+              <VButton
+                v-for="tab in otherMatchingTabs"
+                :key="tab.key"
+                size="sm"
+                @click="activeTab = tab.key"
+              >
+                {{ tab.label }}（{{ tab.count }}）
+              </VButton>
+            </div>
+          </template>
+        </VEmpty>
+
+        <!-- NEW TAB -->
+        <div v-else-if="activeTab === 'new'">
+          <section v-for="group in currentNewGroups" :key="group.key">
             <div
-              class=":uno: px-4 py-2.5 border-b border-gray-100 bg-gray-50/90 flex items-center top-0 justify-between sticky z-1 backdrop-blur"
+              class=":uno: text-xs text-gray-600 font-medium px-4 py-1.5 border-b border-gray-100 bg-gray-50/95 flex items-center top-0 justify-between sticky z-1"
             >
-              <div class=":uno: text-xs text-gray-900 font-medium">
-                {{ group.label }}
-              </div>
-              <VTag>{{ group.models.length }} 个</VTag>
+              <span>{{ group.label }}</span>
+              <span>{{ group.models.length }} 个</span>
             </div>
             <VEntityContainer>
               <VEntity
-                @click="toggleSelection(model)"
                 v-for="model in group.models"
                 :key="model.modelId"
-                :class="{
-                  ':uno: bg-blue-50/40 hover:bg-blue-50/60': isSelected(model),
-                }"
+                :is-selected="isSelected(model)"
+                class=":uno: discovery-row cursor-pointer"
+                @click="toggleSelected(model)"
               >
                 <template #checkbox>
                   <input
-                    @click.stop
                     type="checkbox"
+                    :aria-label="`选择 ${model.displayName || model.modelId}`"
                     :checked="isSelected(model)"
-                    @change="toggleSelection(model)"
+                    @click.stop
+                    @change="setSelected(model, ($event.target as HTMLInputElement).checked)"
                   />
                 </template>
                 <template #start>
-                  <VEntityField
-                    :title="model.displayName || model.modelId"
-                    :description="
-                      model.displayName && model.displayName !== model.modelId
-                        ? `供应商模型 ID: ${model.modelId}`
-                        : ''
-                    "
-                  />
+                  <div class=":uno: min-w-0">
+                    <VEntityField
+                      :title="model.displayName || model.modelId"
+                      :description="newModelDescription(model)"
+                      :max-width="460"
+                    />
+                    <div
+                      v-if="
+                        capabilitySummaryLabels(model.capabilities).length || model.catalogMatch
+                      "
+                      class=":uno: text-xs text-gray-500 mt-1 flex flex-wrap gap-x-2 items-center"
+                    >
+                      <span
+                        v-if="capabilitySummaryLabels(model.capabilities).length"
+                        :title="capabilitySourceLabels(model).join('；')"
+                      >
+                        {{ capabilitySummaryLabels(model.capabilities).join(' · ') }}
+                      </span>
+                      <ModelCatalogProvenance
+                        v-if="model.catalogMatch"
+                        :match="model.catalogMatch"
+                      />
+                    </div>
+                  </div>
                 </template>
                 <template #end>
                   <div
-                    class=":uno: flex flex-col gap-2 max-w-[34rem] w-full items-stretch sm:items-end"
+                    class=":uno: flex flex-wrap gap-2 max-w-full items-center justify-end"
                     @click.stop
                   >
-                    <div class=":uno: flex flex-wrap gap-2 items-center justify-end">
-                      <select
-                        :value="profileFor(model).modelType"
-                        class=":uno: select-default min-w-30"
-                        @change="setModelType(model, $event)"
+                    <select
+                      :value="profileFor(model).modelType"
+                      aria-label="模型类型"
+                      class=":uno: sync-select select-default min-w-24"
+                      @change="onModelTypeChange(model, $event)"
+                    >
+                      <option
+                        v-for="item in modelTypeOptions"
+                        :key="item.value"
+                        :value="item.value"
                       >
-                        <option
-                          v-for="item in modelTypeOptions"
-                          :key="item.value"
-                          :value="item.value"
-                        >
-                          {{ item.label }}
-                        </option>
-                      </select>
-                      <select
-                        v-if="adapterOptionsFor(model).length > 1"
-                        :value="profileFor(model).adapterType || ''"
-                        :aria-label="`${model.displayName || model.modelId} 调用接口`"
-                        class=":uno: select-default min-w-36"
-                        @change="setAdapterType(model, $event)"
+                        {{ item.label }}
+                      </option>
+                    </select>
+                    <select
+                      v-if="adapterOptionsFor(model).length > 1"
+                      :value="profileFor(model).adapterType || ''"
+                      :aria-label="`${model.displayName || model.modelId} 调用接口`"
+                      class=":uno: sync-select select-default max-w-44 min-w-32"
+                      @change="onAdapterTypeChange(model, $event)"
+                    >
+                      <option disabled value="">选择调用接口</option>
+                      <option
+                        v-for="item in adapterOptionsFor(model)"
+                        :key="item.value"
+                        :value="item.value"
                       >
-                        <option disabled value="">选择调用接口</option>
-                        <option
-                          v-for="item in adapterOptionsFor(model)"
-                          :key="item.value"
-                          :value="item.value"
-                        >
-                          {{ item.label }}
-                        </option>
-                      </select>
-                    </div>
-                    <div class=":uno: flex flex-wrap gap-1.5 justify-end">
-                      <button
+                        {{ item.label }}
+                      </option>
+                    </select>
+                    <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end">
+                      <VTag
                         v-for="item in featureOptionsFor(model)"
                         :key="item.value"
-                        type="button"
-                        class=":uno: text-xs px-2 border rounded-md inline-flex gap-1 h-7 transition items-center"
-                        :class="
-                          isFeatureEnabled(model, item.value)
-                            ? ':uno: border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
-                            : ':uno: border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:bg-gray-50 hover:text-gray-700'
-                        "
-                        :aria-pressed="isFeatureEnabled(model, item.value)"
-                        @click="toggleFeature(model, item.value)"
+                        checkable
+                        :color="isFeatureEnabled(model, item.value) ? 'primary' : 'neutral'"
+                        variant="outline"
+                        :checked="isFeatureEnabled(model, item.value)"
+                        @update:checked="toggleFeature(model, item.value)"
+                        @click.stop
                       >
-                        <RiCheckLine
-                          v-if="isFeatureEnabled(model, item.value)"
-                          class=":uno: size-3.5"
-                        />
                         {{ item.label }}
-                      </button>
-                    </div>
-                    <div
-                      v-if="
-                        capabilitySummaryLabels(model.capabilities).length ||
-                        capabilitySourceLabels(model).length
-                      "
-                      class=":uno: flex flex-wrap gap-1.5 justify-end"
-                    >
-                      <VTag
-                        v-for="capability in capabilitySummaryLabels(model.capabilities)"
-                        :key="capability"
-                      >
-                        {{ capability }}
                       </VTag>
-                      <span
-                        v-for="source in capabilitySourceLabels(model)"
-                        :key="source"
-                        class=":uno: text-xs text-gray-500 leading-6 px-2 rounded bg-gray-50 inline-flex h-6 items-center"
-                      >
-                        {{ source }}
-                      </span>
                     </div>
-                    <ModelCatalogProvenance v-if="model.catalogMatch" :match="model.catalogMatch" />
                   </div>
                 </template>
               </VEntity>
             </VEntityContainer>
           </section>
         </div>
+
+        <!-- CHANGED & DISABLED TABS -->
+        <div v-else-if="activeTab === 'changed' || activeTab === 'disabled'">
+          <VEntityContainer>
+            <VEntity
+              v-for="model in currentTabModels"
+              :key="model.modelId"
+              :is-selected="isSelected(model)"
+              class=":uno: discovery-row cursor-pointer"
+              @click="toggleSelected(model)"
+            >
+              <template #checkbox>
+                <input
+                  type="checkbox"
+                  :checked="isSelected(model)"
+                  :aria-label="`选择 ${model.localModel?.displayName || model.displayName || model.modelId}`"
+                  @click.stop
+                  @change="setSelected(model, ($event.target as HTMLInputElement).checked)"
+                />
+              </template>
+              <template #start>
+                <div class=":uno: min-w-0">
+                  <VEntityField
+                    :title="model.localModel?.displayName || model.displayName || model.modelId"
+                    :description="localModelDescription(model)"
+                    :max-width="540"
+                  />
+                  <label
+                    v-if="
+                      activeTab === 'disabled' &&
+                      isSelected(model) &&
+                      (model.changes?.length || 0) > 0
+                    "
+                    class=":uno: text-xs text-gray-600 mt-1.5 inline-flex gap-1.5 cursor-pointer items-center"
+                    @click.stop
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="isAlsoSync(model.modelId)"
+                      @change="
+                        setAlsoSync(model.modelId, ($event.target as HTMLInputElement).checked)
+                      "
+                    />
+                    <span>启用时一并同步 {{ model.changes?.length }} 项差异</span>
+                  </label>
+                </div>
+              </template>
+              <template #end>
+                <div class=":uno: flex flex-wrap gap-2 items-center justify-end" @click.stop>
+                  <span
+                    v-if="formatRecommendedActionLabel(model.recommendedAction)"
+                    class=":uno: text-xs text-gray-500"
+                  >
+                    {{ formatRecommendedActionLabel(model.recommendedAction) }}
+                  </span>
+                  <VTag
+                    v-if="(model.changes?.length || 0) > 0"
+                    size="sm"
+                    variant="soft"
+                    color="warning"
+                  >
+                    {{ model.changes?.length }} 项差异
+                  </VTag>
+                  <VTag
+                    v-if="hasBreakingChange(model.changes)"
+                    size="sm"
+                    variant="soft"
+                    color="danger"
+                  >
+                    含结构变更
+                  </VTag>
+                  <VButton
+                    v-if="(model.changes?.length || 0) > 0"
+                    size="sm"
+                    variant="ghost"
+                    :aria-expanded="expandedDiffIds.has(model.modelId)"
+                    @click="toggleDiff(model.modelId)"
+                  >
+                    {{ expandedDiffIds.has(model.modelId) ? '收起差异' : '查看差异' }}
+                  </VButton>
+                </div>
+              </template>
+              <template v-if="expandedDiffIds.has(model.modelId) && model.changes?.length" #footer>
+                <div class=":uno: p-3 border-b border-gray-100 bg-gray-50">
+                  <ModelSyncDiffPanel
+                    :changes="model.changes"
+                    :options="updateOptionsFor(model.modelId)"
+                    :provider-type="selectedProviderType"
+                    @update:options="setUpdateOptions(model.modelId, $event)"
+                  />
+                </div>
+              </template>
+            </VEntity>
+          </VEntityContainer>
+        </div>
+
+        <!-- UP-TO-DATE TAB -->
+        <div v-else-if="activeTab === 'upToDate'">
+          <VEntityContainer>
+            <VEntity
+              v-for="model in currentTabModels"
+              :key="model.modelId"
+              class=":uno: discovery-row"
+            >
+              <template #start>
+                <VEntityField
+                  :title="model.localModel?.displayName || model.displayName || model.modelId"
+                  :description="localModelDescription(model)"
+                  :max-width="540"
+                />
+              </template>
+              <template #end>
+                <div class=":uno: flex gap-2 items-center">
+                  <VTag size="sm">{{ modelTypeLabel(model.modelType) }}</VTag>
+                  <span class=":uno: text-xs text-gray-500">无变化</span>
+                </div>
+              </template>
+            </VEntity>
+          </VEntityContainer>
+        </div>
+
+        <!-- MISSING TAB -->
+        <div v-else-if="activeTab === 'missing'">
+          <div
+            class=":uno: text-xs text-gray-600 px-4 py-2 border-b border-gray-100 bg-gray-50 flex gap-2 items-center"
+          >
+            <IconInformation class=":uno: text-gray-500 flex-none size-3.5" />
+            <span>
+              远端本次未返回以下模型（可能为手动接入或接口未完整返回），系统不会自动删除。
+            </span>
+          </div>
+          <VEntityContainer>
+            <VEntity
+              v-for="item in sortedMissingModels"
+              :key="item.name"
+              class=":uno: discovery-row"
+            >
+              <template #start>
+                <VEntityField :title="item.displayName || item.modelId" :max-width="520">
+                  <template #description>
+                    <div
+                      class=":uno: text-xs text-gray-500 flex flex-wrap gap-x-2 gap-y-1 items-center"
+                    >
+                      <span>{{ item.modelId }}</span>
+                      <span v-if="item.enabled === false">· 已禁用</span>
+                      <span
+                        v-if="item.referencedDefaultSlots?.length"
+                        class=":uno: text-orange-600"
+                      >
+                        正被
+                        {{
+                          (item.referencedDefaultSlots || []).map(formatDefaultSlotLabel).join('、')
+                        }}
+                        引用
+                      </span>
+                    </div>
+                  </template>
+                  <template #extra>
+                    <VTag size="sm">{{ modelTypeLabel(item.modelType) }}</VTag>
+                    <VTag v-if="item.likelyManual" size="sm" variant="soft">手动添加</VTag>
+                  </template>
+                </VEntityField>
+              </template>
+              <template #end>
+                <VSegmentedControl
+                  :model-value="missingActionFor(item.name)"
+                  :options="missingSegmentOptions"
+                  size="sm"
+                  :aria-label="`${item.displayName || item.modelId} 处理方式`"
+                  @update:model-value="setMissingAction(item.name, $event as MissingModelAction)"
+                />
+              </template>
+            </VEntity>
+          </VEntityContainer>
+        </div>
       </div>
     </div>
+
     <template #footer>
       <div class=":uno: flex flex-col gap-3 w-full sm:flex-row sm:items-center sm:justify-between">
-        <div class=":uno: text-sm text-gray-500">
-          已选择 {{ selectedModelCount }} 个模型
-          <span v-if="selectedModelsNeedAdapter"> · 请选择调用接口</span>
+        <div class=":uno: text-xs text-gray-500 flex flex-wrap gap-1.5 items-center">
+          <template v-if="totalPlannedActions > 0">
+            <span>待执行</span>
+            <button
+              v-if="plannedCreateCount > 0"
+              type="button"
+              class=":uno: cursor-pointer"
+              @click="activeTab = 'new'"
+            >
+              <VTag size="sm" color="primary" variant="soft">新增 {{ plannedCreateCount }}</VTag>
+            </button>
+            <button
+              v-if="plannedUpdateCount > 0"
+              type="button"
+              class=":uno: cursor-pointer"
+              @click="activeTab = 'changed'"
+            >
+              <VTag size="sm" color="warning" variant="soft">更新 {{ plannedUpdateCount }}</VTag>
+            </button>
+            <button
+              v-if="plannedEnableCount > 0"
+              type="button"
+              class=":uno: cursor-pointer"
+              @click="activeTab = 'disabled'"
+            >
+              <VTag size="sm" color="primary" variant="soft">启用 {{ plannedEnableCount }}</VTag>
+            </button>
+            <button
+              v-if="plannedDisableItems.length > 0"
+              type="button"
+              class=":uno: cursor-pointer"
+              @click="activeTab = 'missing'"
+            >
+              <VTag size="sm" color="warning" variant="soft">
+                禁用 {{ plannedDisableItems.length }}
+              </VTag>
+            </button>
+            <button
+              v-if="plannedDeleteItems.length > 0"
+              type="button"
+              class=":uno: cursor-pointer"
+              @click="activeTab = 'missing'"
+            >
+              <VTag size="sm" color="danger" variant="soft"
+                >删除 {{ plannedDeleteItems.length }}</VTag
+              >
+            </button>
+          </template>
+          <span v-else>暂未选择同步操作</span>
+          <span v-if="selectedCreatesNeedAdapter" class=":uno: text-orange-600">
+            · 请为新增模型选择调用接口
+          </span>
         </div>
         <VSpace>
+          <VButton @click="modal?.close()">取消</VButton>
           <VButton
             color="neutral"
             variant="solid"
-            @click="handleImport"
-            :loading="isImporting"
+            :loading="isSyncing"
             :disabled="
-              selectedModelCount === 0 ||
-              selectedModelsNeedAdapter ||
-              isImporting ||
+              totalPlannedActions === 0 ||
+              selectedCreatesNeedAdapter ||
+              isSyncing ||
               isRefreshingCatalog
             "
+            @click="submitSync"
           >
-            {{ selectedModelCount > 0 ? `导入 ${selectedModelCount} 个模型` : '导入' }}
+            {{ totalPlannedActions > 0 ? `执行同步 (${totalPlannedActions})` : '执行同步' }}
           </VButton>
-          <VButton @click="modal?.close()">关闭</VButton>
         </VSpace>
       </div>
     </template>
   </VModal>
 </template>
+
+<style>
+.sync-tab-scroll {
+  scrollbar-width: none;
+}
+
+.sync-tab-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.sync-select:focus {
+  border-color: var(--ui-color-ring) !important;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ui-color-ring) 30%, transparent) !important;
+  outline: none;
+}
+
+@media (max-width: 640px) {
+  [data-discovery-modal] .discovery-row {
+    display: block;
+  }
+
+  [data-discovery-modal] .discovery-row .entity-start-wrapper,
+  [data-discovery-modal] .discovery-row .entity-end-wrapper {
+    display: block;
+    width: 100%;
+  }
+
+  [data-discovery-modal] .discovery-row .entity-end-wrapper {
+    padding-top: 0;
+  }
+
+  [data-discovery-modal] .discovery-row .entity-end {
+    justify-content: flex-start;
+  }
+
+  [data-discovery-modal] .discovery-row .segmented-control {
+    width: 100%;
+  }
+
+  [data-discovery-modal] .discovery-row .segmented-control .segmented-control-item {
+    flex: 1;
+  }
+}
+</style>

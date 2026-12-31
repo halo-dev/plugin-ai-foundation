@@ -11,19 +11,16 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -35,7 +32,6 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.core.publisher.Sinks;
 import run.halo.aifoundation.AiModelService;
 import run.halo.aifoundation.chat.GenerateTextRequest;
 import run.halo.aifoundation.chat.GenerateTextResult;
@@ -93,20 +89,15 @@ import run.halo.aifoundation.ui.UIMessageStreamResponse;
 import run.halo.aifoundation.ui.UIMessageTransportCodec;
 import run.halo.app.core.extension.endpoint.CustomEndpoint;
 import run.halo.app.extension.GroupVersion;
-import run.halo.app.extension.ListOptions;
-import run.halo.app.extension.Metadata;
 import run.halo.app.extension.ReactiveExtensionClient;
-import run.halo.app.extension.index.query.Queries;
 import run.halo.app.extension.router.selector.SelectorUtil;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class ModelConsoleEndpoint implements CustomEndpoint {
 
-    private static final int MAX_NAME_GENERATION_ATTEMPTS = 10;
     private static final int MAX_IMAGE_DIMENSION = 16384;
     private static final String CONSOLE_TEST_TOOL_NAME = "halo_test_info";
     private static final String CONSOLE_EXTERNAL_TEST_TOOL_NAME = "halo_external_test_info";
@@ -118,8 +109,20 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
 
     private final ReactiveExtensionClient client;
     private final AiModelService aiModelService;
-    private final ModelConsoleModelValidator modelValidator;
-    private final ConcurrentHashMap<String, Sinks.Empty<Void>> modelWriteLocks = new ConcurrentHashMap<>();
+    private final AiModelWriteService modelWriteService;
+
+    @Autowired
+    public ModelConsoleEndpoint(
+            ReactiveExtensionClient client, AiModelService aiModelService, AiModelWriteService modelWriteService) {
+        this.client = client;
+        this.aiModelService = aiModelService;
+        this.modelWriteService = modelWriteService;
+    }
+
+    ModelConsoleEndpoint(
+            ReactiveExtensionClient client, AiModelService aiModelService, ModelConsoleModelValidator modelValidator) {
+        this(client, aiModelService, new AiModelWriteService(client, modelValidator));
+    }
 
     @Override
     public RouterFunction<ServerResponse> endpoint() {
@@ -150,6 +153,16 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
                                 .tag(tag)
                                 .requestBody(requestBodyBuilder().required(true).implementation(AiModel.class))
                                 .response(responseBuilder().implementation(AiModel.class)))
+                .POST(
+                        "models/batch",
+                        this::batchOperateModels,
+                        builder -> builder.operationId("BatchOperateModels")
+                                .description("Batch enable, disable, or delete AI models.")
+                                .tag(tag)
+                                .requestBody(requestBodyBuilder()
+                                        .required(true)
+                                        .implementation(ModelBatchActionRequest.class))
+                                .response(responseBuilder().implementation(ModelBatchActionResponse.class)))
                 .PUT(
                         "models/{name}",
                         this::updateModel,
@@ -356,44 +369,28 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
 
     private Mono<ServerResponse> createModel(ServerRequest request) {
         return requireBody(request.bodyToMono(AiModel.class))
-                .flatMap(model -> validateModel(model)
-                        .then(Mono.defer(() -> serializedModelWrite(
-                                model,
-                                () -> checkModelUniqueness(model, null).then(Mono.defer(() -> {
-                                    if (model.getMetadata() == null) {
-                                        model.setMetadata(new Metadata());
-                                    }
-                                    var providerName = model.getSpec().getProviderName();
-                                    var modelId = model.getSpec().getModelId();
-                                    return createWithGeneratedName(model, providerName, modelId, 0);
-                                }))))))
+                .flatMap(modelWriteService::create)
                 .flatMap(created -> ServerResponse.ok().bodyValue(created));
+    }
+
+    private Mono<ServerResponse> batchOperateModels(ServerRequest request) {
+        return requireBody(request.bodyToMono(ModelBatchActionRequest.class))
+                .flatMap(modelWriteService::executeBatch)
+                .flatMap(response -> ServerResponse.ok()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(response));
     }
 
     private Mono<ServerResponse> updateModel(ServerRequest request) {
         var name = request.pathVariable("name");
         return requireBody(request.bodyToMono(AiModel.class))
-                .flatMap(model -> validateModel(model)
-                        .then(Mono.defer(() -> serializedModelWrite(
-                                model,
-                                () -> checkModelUniqueness(model, name)
-                                        .then(client.fetch(AiModel.class, name)
-                                                .switchIfEmpty(Mono.error(new ResponseStatusException(
-                                                        HttpStatus.NOT_FOUND, "Model not found: " + name)))
-                                                .flatMap(existing -> {
-                                                    existing.setSpec(model.getSpec());
-                                                    return client.update(existing);
-                                                }))))))
+                .flatMap(model -> modelWriteService.update(name, model))
                 .flatMap(updated -> ServerResponse.ok().bodyValue(updated));
     }
 
     private Mono<ServerResponse> deleteModel(ServerRequest request) {
         var name = request.pathVariable("name");
-        return client.fetch(AiModel.class, name)
-                .switchIfEmpty(
-                        Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Model not found: " + name)))
-                .flatMap(client::delete)
-                .then(ServerResponse.noContent().build());
+        return modelWriteService.delete(name).then(ServerResponse.noContent().build());
     }
 
     private Mono<ServerResponse> testUiMessageChatStream(ServerRequest request) {
@@ -1501,59 +1498,9 @@ public class ModelConsoleEndpoint implements CustomEndpoint {
         }
     }
 
-    private Mono<AiModel> createWithGeneratedName(AiModel model, String providerName, String modelId, int attempt) {
-        if (attempt >= MAX_NAME_GENERATION_ATTEMPTS) {
-            return Mono.error(new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Could not generate a unique model resource name"));
-        }
-        var name = AiModelNameGenerator.generate(providerName, modelId, attempt);
-        model.getMetadata().setName(name);
-        return client.fetch(AiModel.class, name)
-                .flatMap(existing -> createWithGeneratedName(model, providerName, modelId, attempt + 1))
-                .switchIfEmpty(Mono.defer(() -> client.create(model)));
-    }
-
     private static <T> Mono<T> requireBody(Mono<T> body) {
         return body.switchIfEmpty(
                 Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "request body is required")));
-    }
-
-    private <T> Mono<T> serializedModelWrite(AiModel model, Supplier<Mono<T>> action) {
-        var key = model.getSpec().getProviderName() + "\0" + model.getSpec().getModelId();
-        return Mono.defer(() -> {
-            var signal = Sinks.<Void>empty();
-            var previous = modelWriteLocks.put(key, signal);
-            var wait = previous == null ? Mono.<Void>empty() : previous.asMono().onErrorResume(error -> Mono.empty());
-            return wait.then(Mono.defer(action)).doFinally(ignored -> {
-                modelWriteLocks.remove(key, signal);
-                signal.tryEmitEmpty();
-            });
-        });
-    }
-
-    private Mono<Void> validateModel(AiModel model) {
-        return modelValidator.validate(model);
-    }
-
-    private Mono<Void> checkModelUniqueness(AiModel model, String excludeName) {
-        var providerName = model.getSpec().getProviderName();
-        var modelId = model.getSpec().getModelId();
-        var listOptions = ListOptions.builder()
-                .fieldQuery(Queries.and(
-                        Queries.equal("spec.providerName", providerName), Queries.equal("spec.modelId", modelId)))
-                .build();
-        return client.listAll(AiModel.class, listOptions, Sort.unsorted())
-                .filter(existing -> existing.getSpec() != null
-                        && Objects.equals(providerName, existing.getSpec().getProviderName())
-                        && Objects.equals(modelId, existing.getSpec().getModelId()))
-                .filter(existing -> excludeName == null
-                        || !excludeName.equals(existing.getMetadata().getName()))
-                .next()
-                .flatMap(existing -> Mono.<Void>error(new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "A model with providerName='" + providerName + "' and modelId='" + modelId
-                                + "' already exists")))
-                .switchIfEmpty(Mono.empty());
     }
 
     @Data
