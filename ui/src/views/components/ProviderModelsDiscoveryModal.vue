@@ -358,10 +358,10 @@ onMounted(() => {
       <!-- Slim contextual selection bar -->
       <div
         v-if="!isLoading && !isLoadingProviderTypes && selectedProviderType && hasAnyData"
-        class=":uno: text-xs text-gray-600 px-4 py-2 border-b border-gray-100 bg-gray-50 flex flex-none flex-wrap gap-2 items-center justify-between"
+        class=":uno: text-xs text-gray-600 px-4 border-b border-gray-100 bg-gray-50 flex flex-none flex-nowrap gap-2 h-10 items-center justify-between overflow-hidden"
       >
         <template v-if="activeTab !== 'missing'">
-          <div class=":uno: flex gap-2 items-center">
+          <div class=":uno: flex flex-none gap-2 items-center">
             <input
               v-if="activeTab !== 'upToDate'"
               type="checkbox"
@@ -375,21 +375,26 @@ onMounted(() => {
                 setModelsSelected(currentTabModels, ($event.target as HTMLInputElement).checked)
               "
             />
-            <span v-if="currentSelectedCount > 0">
+            <span v-if="activeTab !== 'upToDate'" class=":uno: tabular-nums">
               已选 {{ currentSelectedCount }} / {{ currentTabModels.length }}
             </span>
             <span v-else>共 {{ currentTabModels.length }} 项</span>
             <VButton
-              v-if="currentSelectedCount > 0"
+              v-if="activeTab !== 'upToDate'"
               size="sm"
               variant="ghost"
               class=":uno: text-xs !px-1 !py-0 !h-auto"
+              :class="currentSelectedCount === 0 ? ':uno: invisible' : ''"
+              :disabled="currentSelectedCount === 0"
+              :tabindex="currentSelectedCount === 0 ? -1 : undefined"
               @click="setModelsSelected(currentTabModels, false)"
             >
               清空
             </VButton>
           </div>
-          <span class=":uno: text-gray-500 hidden sm:inline">{{ TAB_HINTS[currentKind] }}</span>
+          <span class=":uno: text-gray-500 hidden truncate sm:inline">{{
+            TAB_HINTS[currentKind]
+          }}</span>
         </template>
 
         <template v-else>
@@ -491,13 +496,13 @@ onMounted(() => {
                 </template>
                 <template #end>
                   <div
-                    class=":uno: flex flex-wrap gap-2 max-w-[34rem] items-center justify-end"
+                    class=":uno: flex flex-wrap gap-2 max-w-full items-center justify-end"
                     @click.stop
                   >
                     <select
                       :value="profileFor(model).modelType"
                       aria-label="模型类型"
-                      class=":uno: select-default min-w-24"
+                      class=":uno: sync-select select-default min-w-24"
                       @change="onModelTypeChange(model, $event)"
                     >
                       <option
@@ -512,7 +517,7 @@ onMounted(() => {
                       v-if="adapterOptionsFor(model).length > 1"
                       :value="profileFor(model).adapterType || ''"
                       :aria-label="`${model.displayName || model.modelId} 调用接口`"
-                      class=":uno: select-default max-w-44 min-w-32"
+                      class=":uno: sync-select select-default max-w-44 min-w-32"
                       @change="onAdapterTypeChange(model, $event)"
                     >
                       <option disabled value="">选择调用接口</option>
@@ -525,21 +530,18 @@ onMounted(() => {
                       </option>
                     </select>
                     <div class=":uno: flex flex-wrap gap-1.5 items-center justify-end">
-                      <button
+                      <VTag
                         v-for="item in featureOptionsFor(model)"
                         :key="item.value"
-                        type="button"
-                        class=":uno: text-xs px-2 border rounded-md inline-flex h-8 cursor-pointer transition items-center"
-                        :class="
-                          isFeatureEnabled(model, item.value)
-                            ? ':uno: border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
-                            : ':uno: border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:bg-gray-50 hover:text-gray-700'
-                        "
-                        :aria-pressed="isFeatureEnabled(model, item.value)"
-                        @click="toggleFeature(model, item.value)"
+                        checkable
+                        :color="isFeatureEnabled(model, item.value) ? 'primary' : 'neutral'"
+                        variant="outline"
+                        :checked="isFeatureEnabled(model, item.value)"
+                        @update:checked="toggleFeature(model, item.value)"
+                        @click.stop
                       >
                         {{ item.label }}
-                      </button>
+                      </VTag>
                     </div>
                   </div>
                 </template>
@@ -809,6 +811,12 @@ onMounted(() => {
 
 .sync-tab-scroll::-webkit-scrollbar {
   display: none;
+}
+
+.sync-select:focus {
+  border-color: var(--ui-color-ring) !important;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ui-color-ring) 30%, transparent) !important;
+  outline: none;
 }
 
 @media (max-width: 640px) {

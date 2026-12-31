@@ -5,6 +5,9 @@ import { useModelBatchActions } from '@/composables/use-model-batch-actions'
 import { useModelsFetch } from '@/composables/use-models-fetch'
 import {
   IconAddCircle,
+  IconCheck,
+  IconDeleteBin,
+  IconForbidLine,
   VButton,
   VCard,
   VEmpty,
@@ -97,15 +100,22 @@ const creationModalVisible = shallowRef(false)
         @clear-selection="clearSelection"
       >
         <template #batchActions>
-          <VButton size="sm" :loading="isOperating" @click="handleBatchEnable">启用</VButton>
-          <VButton size="sm" :loading="isOperating" @click="handleBatchDisable">禁用</VButton>
-          <VButton
-            size="sm"
-            color="danger"
-            variant="ghost"
-            :loading="isOperating"
-            @click="handleBatchDelete"
-          >
+          <VButton color="primary" variant="soft" :loading="isOperating" @click="handleBatchEnable">
+            <template #icon>
+              <IconCheck />
+            </template>
+            启用
+          </VButton>
+          <VButton variant="ghost" :loading="isOperating" @click="handleBatchDisable">
+            <template #icon>
+              <IconForbidLine />
+            </template>
+            禁用
+          </VButton>
+          <VButton color="danger" variant="ghost" :loading="isOperating" @click="handleBatchDelete">
+            <template #icon>
+              <IconDeleteBin />
+            </template>
             删除
           </VButton>
         </template>

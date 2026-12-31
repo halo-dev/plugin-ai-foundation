@@ -82,7 +82,32 @@ vi.mock('@halo-dev/components', async () => {
     VModal: container,
     VSpace: container,
     VStatusDot: container,
-    VTag: container,
+    VTag: def({
+      props: {
+        checkable: Boolean,
+        checked: Boolean,
+        color: String,
+        variant: String,
+        size: String,
+      },
+      emits: ['update:checked', 'click'],
+      setup(props, { slots, emit }) {
+        return () =>
+          render(
+            'span',
+            {
+              'data-checkable': props.checkable ? 'true' : undefined,
+              'aria-pressed': props.checkable ? String(props.checked) : undefined,
+              'data-color': props.color,
+              onClick: (e: MouseEvent) => {
+                if (props.checkable) emit('update:checked', !props.checked)
+                emit('click', e)
+              },
+            },
+            slots.default?.(),
+          )
+      },
+    }),
     VSegmentedControl: def({
       props: ['modelValue', 'options'],
       emits: ['update:modelValue'],
@@ -196,19 +221,21 @@ describe('discovery catalog refresh and sync workflow', () => {
     const wrapper = mountDiscovery()
     const buttons = (label: string) =>
       wrapper.findAll('button').filter((button) => button.text().trim() === label)
+    const featureTags = (label: string) =>
+      wrapper.findAll('[data-checkable="true"]').filter((tag) => tag.text().trim() === label)
     expect(
       (wrapper.get('input[aria-label="选择 edited"]').element as HTMLInputElement).checked,
     ).toBe(true)
     expect(
       (wrapper.get('input[aria-label="选择 untouched"]').element as HTMLInputElement).checked,
     ).toBe(true)
-    await buttons('工具调用')[0].trigger('click')
+    await featureTags('工具调用')[0].trigger('click')
     await wrapper.get('button[aria-label="刷新能力目录"]').trigger('click')
     await flushPromises()
 
-    expect(buttons('工具调用')[0].attributes('aria-pressed')).toBe('false')
-    expect(buttons('推理')[0].attributes('aria-pressed')).toBe('true')
-    expect(buttons('推理')[1].attributes('aria-pressed')).toBe('true')
+    expect(featureTags('工具调用')[0].attributes('aria-pressed')).toBe('false')
+    expect(featureTags('推理')[0].attributes('aria-pressed')).toBe('true')
+    expect(featureTags('推理')[1].attributes('aria-pressed')).toBe('true')
     expect(aiConsoleApiClient.provider.syncProviderModels).not.toHaveBeenCalled()
 
     await buttons('执行同步 (2)')[0].trigger('click')
@@ -220,6 +247,26 @@ describe('discovery catalog refresh and sync workflow', () => {
     expect(payload.create![0].features).toEqual(['reasoning'])
     expect(payload.create![0].parameterConstraints).toEqual({ toolCalling: false })
     expect(payload.create![1].features).toEqual(['reasoning'])
+    wrapper.unmount()
+  })
+
+  it('toggles feature VTag without changing row selection', async () => {
+    discoveryData.value = {
+      models: [model('edited', ['tool-call'])],
+      missingModels: [],
+    }
+    const wrapper = mountDiscovery()
+    const rowCheckbox = wrapper.get('input[aria-label="选择 edited"]')
+    expect((rowCheckbox.element as HTMLInputElement).checked).toBe(true)
+
+    const tag = wrapper
+      .findAll('[data-checkable="true"]')
+      .find((el) => el.text().trim() === '工具调用')!
+    await tag.trigger('click')
+
+    expect(tag.attributes('aria-pressed')).toBe('false')
+    expect((rowCheckbox.element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === '执行同步 (1)')).toBe(true)
     wrapper.unmount()
   })
 
@@ -248,7 +295,7 @@ describe('discovery catalog refresh and sync workflow', () => {
     const wrapper = mountDiscovery()
     await wrapper.get('input[aria-label="选择 edited"]').setValue(true)
     const toolButton = wrapper
-      .findAll('button')
+      .findAll('[data-checkable="true"]')
       .find((button) => button.text().trim() === '工具调用')!
     await toolButton.trigger('click')
     await toolButton.trigger('click')
@@ -284,7 +331,7 @@ describe('discovery catalog refresh and sync workflow', () => {
       const wrapper = mountDiscovery()
       await wrapper.get('input[aria-label="选择 edited"]').setValue(true)
       await wrapper
-        .findAll('button')
+        .findAll('[data-checkable="true"]')
         .find((button) => button.text().trim() === label)!
         .trigger('click')
       await wrapper.get('button[aria-label="刷新能力目录"]').trigger('click')
