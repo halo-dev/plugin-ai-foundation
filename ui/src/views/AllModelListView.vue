@@ -104,29 +104,24 @@ function openProviderConfig() {
             :selected-count="selectedCount"
             :item-count="filteredModels.length"
             :refreshing="isFetching"
+            batch-actions-placement="action-bar"
             @select-all-change="toggleAllVisible"
             @clear-selection="clearSelection"
             @clear-filters="handleClearFilters"
             @refresh="refetch()"
           >
             <template #batchActions>
-              <VSpace>
-                <VButton size="sm" :loading="isOperating" @click="handleBatchEnable">
-                  批量启用
-                </VButton>
-                <VButton size="sm" :loading="isOperating" @click="handleBatchDisable">
-                  批量禁用
-                </VButton>
-                <VButton
-                  size="sm"
-                  color="danger"
-                  variant="outline"
-                  :loading="isOperating"
-                  @click="handleBatchDelete"
-                >
-                  批量删除
-                </VButton>
-              </VSpace>
+              <VButton size="sm" :loading="isOperating" @click="handleBatchEnable">启用</VButton>
+              <VButton size="sm" :loading="isOperating" @click="handleBatchDisable">禁用</VButton>
+              <VButton
+                size="sm"
+                color="danger"
+                variant="ghost"
+                :loading="isOperating"
+                @click="handleBatchDelete"
+              >
+                删除
+              </VButton>
             </template>
             <template #search>
               <SearchInput sync v-model="keyword" />

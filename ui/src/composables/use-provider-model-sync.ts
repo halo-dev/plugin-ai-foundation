@@ -1,14 +1,5 @@
 import { aiConsoleApiClient } from '@/api'
-import type {
-  AiModel,
-  AiModelSpecAdapterTypeEnum,
-  AiModelSpecFeaturesEnum,
-  MissingLocalModelItem,
-  ModelParameterConstraints,
-  ModelSyncCreateItem,
-  ModelSyncUpdateItem,
-  ProviderTypeInfo,
-} from '@/api/generated'
+import type { MissingLocalModelItem, ModelParameterConstraints } from '@/api/generated'
 import { QK_DEFAULT_MODEL_SLOTS } from '@/composables/use-default-model-slots-fetch'
 import { QK_MODEL_OPTIONS } from '@/composables/use-model-options-fetch'
 import { QK_MODEL_PARAMETERS, QK_MODEL_PARAMETER_SOURCE } from '@/composables/use-model-parameters'
@@ -17,20 +8,16 @@ import {
   QK_MODELS,
   type DiscoveredModel,
 } from '@/composables/use-models-fetch'
+import type { DiscoveredModelProfile } from '@/utils/model'
 import {
-  adapterOptionsForProviderType,
-  discoveredModelProfileForProviderType,
-  modelFeatureOptionsForProviderType,
-  type DiscoveredModelProfiles,
-} from '@/utils/model'
-import { parameterFeatures, withFeatureSupport } from '@/utils/model-feature-support'
-import {
-  classifyDiscoveryModel,
-  defaultModelSyncUpdateOptions,
+  buildModelSyncPayload,
+  defaultModelSyncSelected,
   formatDefaultSlotLabel,
   summarizeSyncResponse,
+  updateOptionsForDraft,
   type DiscoverySyncTab,
   type MissingModelAction,
+  type ModelSyncDraft,
   type ModelSyncUpdateOptions,
 } from '@/utils/model-sync'
 import { Dialog, Toast } from '@halo-dev/components'
@@ -39,9 +26,13 @@ import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 
 export interface ProviderModelSyncContext {
   providerName: Ref<string>
-  selectedProviderType: Ref<ProviderTypeInfo | undefined>
-  allModels: Ref<DiscoveredModel[]>
+  newModels: Ref<DiscoveredModel[]>
+  changedModels: Ref<DiscoveredModel[]>
+  disabledModels: Ref<DiscoveredModel[]>
+  upToDateModels: Ref<DiscoveredModel[]>
   missingModels: Ref<MissingLocalModelItem[]>
+  profileFor: (model: DiscoveredModel) => DiscoveredModelProfile
+  manualConstraintsFor: (model: DiscoveredModel) => ModelParameterConstraints | undefined
   isLoading: Ref<boolean>
   refetchModels: () => Promise<unknown>
   onSyncCompleted: () => void
@@ -52,260 +43,107 @@ export function useProviderModelSync(ctx: ProviderModelSyncContext) {
 
   const activeTab = shallowRef<DiscoverySyncTab>('new')
   const hasAutoSelectedTab = shallowRef(false)
-  const editedModelIds = ref(new Set<string>())
-  const featureChoices = ref<Record<string, Partial<Record<AiModelSpecFeaturesEnum, boolean>>>>({})
-  const profileOverrides = ref<DiscoveredModelProfiles>({})
-
-  // Conservative defaults: nothing pre-selected on open
-  const selectedCreateIds = ref<Set<string>>(new Set())
-  const selectedUpdateIds = ref<Set<string>>(new Set())
-  const selectedEnableIds = ref<Set<string>>(new Set())
-  const alsoSyncDisabledIds = ref<Set<string>>(new Set())
-  const expandedDiffIds = ref<Set<string>>(new Set())
-  const updateOptionsByModelId = ref<Record<string, ModelSyncUpdateOptions>>({})
+  const drafts = ref<Record<string, ModelSyncDraft>>({})
   const missingActions = ref<Record<string, MissingModelAction>>({})
   const isSyncing = shallowRef(false)
 
-  const newModels = computed(() =>
-    ctx.allModels.value.filter((model) => classifyDiscoveryModel(model) === 'new'),
-  )
-  const changedModels = computed(() =>
-    ctx.allModels.value.filter((model) => classifyDiscoveryModel(model) === 'changed'),
-  )
-  const disabledModels = computed(() =>
-    ctx.allModels.value.filter((model) => classifyDiscoveryModel(model) === 'disabled'),
-  )
-  const upToDateModels = computed(() =>
-    ctx.allModels.value.filter((model) => classifyDiscoveryModel(model) === 'upToDate'),
-  )
-
   const tabs = computed(() => [
-    { key: 'new' as const, label: '新增', count: newModels.value.length },
-    { key: 'changed' as const, label: '可更新', count: changedModels.value.length },
-    { key: 'disabled' as const, label: '本地已禁用', count: disabledModels.value.length },
-    { key: 'upToDate' as const, label: '已是最新', count: upToDateModels.value.length },
-    { key: 'missing' as const, label: '远端已消失', count: ctx.missingModels.value.length },
+    { key: 'new' as const, label: '新增', count: ctx.newModels.value.length },
+    { key: 'changed' as const, label: '有更新', count: ctx.changedModels.value.length },
+    { key: 'disabled' as const, label: '已禁用', count: ctx.disabledModels.value.length },
+    { key: 'upToDate' as const, label: '无变化', count: ctx.upToDateModels.value.length },
+    { key: 'missing' as const, label: '远端未返回', count: ctx.missingModels.value.length },
   ])
 
-  const selectedCreatesNeedAdapter = computed(() =>
-    newModels.value.some(
-      (model) => selectedCreateIds.value.has(model.modelId) && !profileFor(model).adapterType,
-    ),
-  )
-
-  const plannedCreateCount = computed(() => selectedCreateIds.value.size)
-  const plannedUpdateCount = computed(() => selectedUpdateIds.value.size)
-  const plannedEnableCount = computed(() => selectedEnableIds.value.size)
-  const plannedDisableItems = computed(() =>
-    ctx.missingModels.value.filter(
-      (item) => item.name && missingActions.value[item.name] === 'disable',
-    ),
-  )
-  const plannedDeleteItems = computed(() =>
-    ctx.missingModels.value.filter(
-      (item) => item.name && missingActions.value[item.name] === 'delete',
-    ),
-  )
-  const totalPlannedActions = computed(
-    () =>
-      plannedCreateCount.value +
-      plannedUpdateCount.value +
-      plannedEnableCount.value +
-      plannedDisableItems.value.length +
-      plannedDeleteItems.value.length,
-  )
-
   watch(
-    [ctx.allModels, ctx.missingModels, ctx.isLoading],
-    ([items, missing, loading]) => {
+    [ctx.newModels, ctx.changedModels, ctx.disabledModels, ctx.missingModels, ctx.isLoading],
+    ([newItems, changedItems, disabledItems, missingItems, loading]) => {
       if (loading || hasAutoSelectedTab.value) return
-      if (items.length === 0 && missing.length === 0) return
-      hasAutoSelectedTab.value = true
-      if (newModels.value.length > 0) {
-        activeTab.value = 'new'
-      } else if (changedModels.value.length > 0) {
-        activeTab.value = 'changed'
-      } else if (disabledModels.value.length > 0) {
-        activeTab.value = 'disabled'
-      } else if (ctx.missingModels.value.length > 0) {
-        activeTab.value = 'missing'
-      } else {
-        activeTab.value = 'upToDate'
+      if (
+        newItems.length === 0 &&
+        changedItems.length === 0 &&
+        disabledItems.length === 0 &&
+        missingItems.length === 0
+      ) {
+        return
       }
+      hasAutoSelectedTab.value = true
+      if (newItems.length > 0) activeTab.value = 'new'
+      else if (changedItems.length > 0) activeTab.value = 'changed'
+      else if (disabledItems.length > 0) activeTab.value = 'disabled'
+      else if (missingItems.length > 0) activeTab.value = 'missing'
+      else activeTab.value = 'upToDate'
     },
     { immediate: true },
   )
 
-  function featuresEqual(
-    a: NonNullable<AiModel['spec']['features']>,
-    b: NonNullable<AiModel['spec']['features']>,
-  ) {
-    return a.length === b.length && a.every((item, index) => item === b[index])
+  function patchDraft(modelId: string, patch: Partial<ModelSyncDraft>) {
+    drafts.value = {
+      ...drafts.value,
+      [modelId]: { ...drafts.value[modelId], ...patch },
+    }
   }
 
-  function profileFor(model: DiscoveredModel) {
+  function isSelected(model: DiscoveredModel): boolean {
     return (
-      profileOverrides.value[model.modelId] ||
-      discoveredModelProfileForProviderType(ctx.selectedProviderType.value, model)
+      drafts.value[model.modelId]?.selected ??
+      defaultModelSyncSelected(model, ctx.profileFor(model).adapterType)
     )
   }
 
-  function featureOptionsFor(model: DiscoveredModel) {
-    return modelFeatureOptionsForProviderType(
-      ctx.selectedProviderType.value,
-      profileFor(model).adapterType,
-    )
+  function setSelected(model: DiscoveredModel, selected: boolean) {
+    patchDraft(model.modelId, { selected })
   }
 
-  function adapterOptionsFor(model: DiscoveredModel) {
-    return adapterOptionsForProviderType(
-      ctx.selectedProviderType.value,
-      profileFor(model).modelType,
-    )
+  function toggleSelected(model: DiscoveredModel) {
+    setSelected(model, !isSelected(model))
   }
 
-  function featuresWithChoices(modelId: string, recommended: AiModelSpecFeaturesEnum[] = []) {
-    const features = new Set(recommended)
-    const choices = featureChoices.value[modelId] || {}
-    for (const feature of Object.keys(choices) as AiModelSpecFeaturesEnum[]) {
-      if (choices[feature]) features.add(feature)
-      else features.delete(feature)
+  function setModelsSelected(models: DiscoveredModel[], selected: boolean) {
+    const next = { ...drafts.value }
+    for (const model of models) {
+      next[model.modelId] = { ...next[model.modelId], selected }
     }
-    return [...features]
+    drafts.value = next
   }
 
-  function setModelType(model: DiscoveredModel, modelType: AiModel['spec']['modelType']) {
-    editedModelIds.value.add(model.modelId)
-    const current = profileFor(model)
-    const next = discoveredModelProfileForProviderType(ctx.selectedProviderType.value, model, {
-      ...current,
-      modelType,
-      features: featuresWithChoices(model.modelId, current.features),
-    })
-    profileOverrides.value = {
-      ...profileOverrides.value,
-      [model.modelId]: next,
-    }
+  function isAlsoSync(modelId: string): boolean {
+    return Boolean(drafts.value[modelId]?.alsoSync)
   }
 
-  function setAdapterType(model: DiscoveredModel, adapterType: AiModelSpecAdapterTypeEnum) {
-    editedModelIds.value.add(model.modelId)
-    const current = profileFor(model)
-    profileOverrides.value = {
-      ...profileOverrides.value,
-      [model.modelId]: discoveredModelProfileForProviderType(
-        ctx.selectedProviderType.value,
-        model,
-        {
-          ...current,
-          adapterType,
-          features: featuresWithChoices(model.modelId, current.features),
-        },
-      ),
-    }
+  function setAlsoSync(modelId: string, checked: boolean) {
+    patchDraft(modelId, { alsoSync: checked })
   }
 
-  function isFeatureEnabled(model: DiscoveredModel, feature: AiModelSpecFeaturesEnum) {
-    return profileFor(model).features.includes(feature)
-  }
-
-  function toggleFeature(model: DiscoveredModel, feature: AiModelSpecFeaturesEnum) {
-    if (!featureOptionsFor(model).some((item) => item.value === feature)) {
-      return
-    }
-    const profile = profileFor(model)
-    const enabled = !profile.features.includes(feature)
-    featureChoices.value[model.modelId] = {
-      ...featureChoices.value[model.modelId],
-      [feature]: enabled,
-    }
-    const features = enabled
-      ? [...profile.features, feature]
-      : profile.features.filter((item) => item !== feature)
-    profileOverrides.value = {
-      ...profileOverrides.value,
-      [model.modelId]: {
-        ...profile,
-        features,
-      },
-    }
-  }
-
-  function manualFeatureConstraints(model: DiscoveredModel) {
-    if (profileFor(model).modelType !== 'language') return undefined
-    let constraints: ModelParameterConstraints | undefined
-    const supportedFeatures = featureOptionsFor(model).map((option) => option.value)
-    for (const feature of parameterFeatures) {
-      const enabled = featureChoices.value[model.modelId]?.[feature]
-      if (enabled !== undefined && supportedFeatures.includes(feature)) {
-        constraints = withFeatureSupport(constraints, feature, enabled)
-      }
-    }
-    return constraints
-  }
-
-  function toggleInSet(target: Ref<Set<string>>, key: string) {
-    const next = new Set(target.value)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    target.value = next
-  }
-
-  function toggleCreate(modelId: string) {
-    toggleInSet(selectedCreateIds, modelId)
-  }
-
-  function toggleUpdate(modelId: string) {
-    toggleInSet(selectedUpdateIds, modelId)
-  }
-
-  function toggleEnable(modelId: string) {
-    toggleInSet(selectedEnableIds, modelId)
-  }
-
-  function toggleAlsoSyncDisabled(modelId: string) {
-    toggleInSet(alsoSyncDisabledIds, modelId)
-  }
-
-  function toggleDiff(modelId: string) {
-    toggleInSet(expandedDiffIds, modelId)
-  }
-
-  function toggleBatchInSet(
-    target: Ref<Set<string>>,
-    items: DiscoveredModel[],
-    allSelected: boolean,
-  ) {
-    const next = new Set(target.value)
-    if (allSelected) {
-      items.forEach((model) => next.delete(model.modelId))
-    } else {
-      items.forEach((model) => next.add(model.modelId))
-    }
-    target.value = next
-  }
-
-  function toggleAllCreates(items: DiscoveredModel[], allSelected: boolean) {
-    toggleBatchInSet(selectedCreateIds, items, allSelected)
-  }
-
-  function toggleAllUpdates(items: DiscoveredModel[], allSelected: boolean) {
-    toggleBatchInSet(selectedUpdateIds, items, allSelected)
-  }
-
-  function toggleAllEnables(items: DiscoveredModel[], allSelected: boolean) {
-    toggleBatchInSet(selectedEnableIds, items, allSelected)
-  }
+  const selectedNewCount = computed(() => ctx.newModels.value.filter(isSelected).length)
+  const selectedUpdateCount = computed(() => ctx.changedModels.value.filter(isSelected).length)
+  const selectedEnableCount = computed(() => ctx.disabledModels.value.filter(isSelected).length)
+  const plannedDisableItems = computed(() =>
+    ctx.missingModels.value.filter(
+      (item) => item.name && missingActionFor(item.name) === 'disable',
+    ),
+  )
+  const plannedDeleteItems = computed(() =>
+    ctx.missingModels.value.filter((item) => item.name && missingActionFor(item.name) === 'delete'),
+  )
+  const totalPlannedActions = computed(
+    () =>
+      selectedNewCount.value +
+      selectedUpdateCount.value +
+      selectedEnableCount.value +
+      plannedDisableItems.value.length +
+      plannedDeleteItems.value.length,
+  )
+  const selectedCreatesNeedAdapter = computed(() =>
+    ctx.newModels.value.some((model) => isSelected(model) && !ctx.profileFor(model).adapterType),
+  )
 
   function updateOptionsFor(modelId: string): ModelSyncUpdateOptions {
-    return updateOptionsByModelId.value[modelId] || defaultModelSyncUpdateOptions()
+    return updateOptionsForDraft(drafts.value[modelId])
   }
 
   function setUpdateOptions(modelId: string, options: ModelSyncUpdateOptions) {
-    updateOptionsByModelId.value = {
-      ...updateOptionsByModelId.value,
-      [modelId]: options,
-    }
+    patchDraft(modelId, { updateOptions: options })
   }
 
   function missingActionFor(name?: string): MissingModelAction {
@@ -315,10 +153,7 @@ export function useProviderModelSync(ctx: ProviderModelSyncContext) {
 
   function setMissingAction(name: string | undefined, action: MissingModelAction) {
     if (!name) return
-    missingActions.value = {
-      ...missingActions.value,
-      [name]: action,
-    }
+    missingActions.value = { ...missingActions.value, [name]: action }
   }
 
   function disableNonManualUnreferencedMissing(items: MissingLocalModelItem[]) {
@@ -338,65 +173,22 @@ export function useProviderModelSync(ctx: ProviderModelSyncContext) {
   function ignoreAllMissing(items: MissingLocalModelItem[]) {
     const next = { ...missingActions.value }
     for (const item of items) {
-      if (item.name) {
-        next[item.name] = 'ignore'
-      }
+      if (item.name) next[item.name] = 'ignore'
     }
     missingActions.value = next
   }
 
   function buildSyncPayload() {
-    const create: ModelSyncCreateItem[] = newModels.value
-      .filter((model) => selectedCreateIds.value.has(model.modelId))
-      .map((model) => {
-        const profile = profileFor(model)
-        return {
-          modelId: model.modelId,
-          displayName: model.displayName || model.modelId,
-          modelType: profile.modelType,
-          adapterType: profile.adapterType,
-          features: profile.features,
-          parameterConstraints: manualFeatureConstraints(model),
-        }
-      })
-
-    const update: ModelSyncUpdateItem[] = []
-    for (const model of changedModels.value) {
-      if (!selectedUpdateIds.value.has(model.modelId) || !model.localModel?.name) continue
-      const opts = updateOptionsFor(model.modelId)
-      update.push({
-        name: model.localModel.name,
-        modelId: model.modelId,
-        syncDisplayName: opts.syncDisplayName,
-        overwriteManualCapabilities: opts.overwriteManualCapabilities,
-        syncStructure: opts.syncStructure,
-      })
-    }
-
-    const enableNames: string[] = []
-    for (const model of disabledModels.value) {
-      if (!selectedEnableIds.value.has(model.modelId) || !model.localModel?.name) continue
-      enableNames.push(model.localModel.name)
-      if (alsoSyncDisabledIds.value.has(model.modelId) && (model.changes?.length || 0) > 0) {
-        const opts = updateOptionsFor(model.modelId)
-        update.push({
-          name: model.localModel.name,
-          modelId: model.modelId,
-          syncDisplayName: opts.syncDisplayName,
-          overwriteManualCapabilities: opts.overwriteManualCapabilities,
-          syncStructure: opts.syncStructure,
-        })
-      }
-    }
-
-    const disableNames = plannedDisableItems.value
-      .map((item) => item.name)
-      .filter((name): name is string => !!name)
-    const deleteNames = plannedDeleteItems.value
-      .map((item) => item.name)
-      .filter((name): name is string => !!name)
-
-    return { create, update, enableNames, disableNames, deleteNames }
+    return buildModelSyncPayload({
+      newModels: ctx.newModels.value,
+      changedModels: ctx.changedModels.value,
+      disabledModels: ctx.disabledModels.value,
+      missingModels: ctx.missingModels.value,
+      drafts: drafts.value,
+      missingActions: missingActions.value,
+      profileFor: ctx.profileFor,
+      manualConstraintsFor: ctx.manualConstraintsFor,
+    })
   }
 
   function submitSync() {
@@ -445,7 +237,9 @@ export function useProviderModelSync(ctx: ProviderModelSyncContext) {
       const names = riskMissing
         .map(
           (item) =>
-            `${item.displayName || item.modelId}（${(item.referencedDefaultSlots || []).map(formatDefaultSlotLabel).join('、')}）`,
+            `${item.displayName || item.modelId}（${(item.referencedDefaultSlots || [])
+              .map(formatDefaultSlotLabel)
+              .join('、')}）`,
         )
         .join('；')
       lines.push(`高风险提示：以下待禁用/删除的模型正被默认模型引用：${names}`)
@@ -498,104 +292,29 @@ export function useProviderModelSync(ctx: ProviderModelSyncContext) {
     }
   }
 
-  watch(
-    [ctx.allModels, ctx.missingModels, ctx.selectedProviderType],
-    ([items, missing, providerType]) => {
-      const nextProfiles: DiscoveredModelProfiles = {}
-      for (const model of items) {
-        const previous = editedModelIds.value.has(model.modelId)
-          ? profileOverrides.value[model.modelId]
-          : undefined
-        nextProfiles[model.modelId] = discoveredModelProfileForProviderType(providerType, model, {
-          modelType: previous?.modelType || model.modelType,
-          adapterType: previous?.adapterType || model.adapterType,
-          features: featuresWithChoices(model.modelId, model.features),
-        })
-      }
-      const newIdSet = new Set(newModels.value.map((item) => item.modelId))
-      const changedIdSet = new Set(changedModels.value.map((item) => item.modelId))
-      const disabledIdSet = new Set(disabledModels.value.map((item) => item.modelId))
-      const missingNameSet = new Set(missing.map((item) => item.name).filter(Boolean))
-
-      selectedCreateIds.value = new Set(
-        [...selectedCreateIds.value].filter((id) => newIdSet.has(id)),
-      )
-      selectedUpdateIds.value = new Set(
-        [...selectedUpdateIds.value].filter((id) => changedIdSet.has(id)),
-      )
-      selectedEnableIds.value = new Set(
-        [...selectedEnableIds.value].filter((id) => disabledIdSet.has(id)),
-      )
-      alsoSyncDisabledIds.value = new Set(
-        [...alsoSyncDisabledIds.value].filter((id) => disabledIdSet.has(id)),
-      )
-      const prunedMissing: Record<string, MissingModelAction> = {}
-      for (const [name, action] of Object.entries(missingActions.value)) {
-        if (missingNameSet.has(name)) {
-          prunedMissing[name] = action
-        }
-      }
-      missingActions.value = prunedMissing
-
-      const isUnchanged =
-        Object.keys(nextProfiles).length === Object.keys(profileOverrides.value).length &&
-        Object.entries(nextProfiles).every(([modelId, profile]) => {
-          const existing = profileOverrides.value[modelId]
-          return (
-            existing &&
-            existing.modelType === profile.modelType &&
-            existing.adapterType === profile.adapterType &&
-            featuresEqual(existing.features, profile.features)
-          )
-        })
-      if (!isUnchanged) {
-        profileOverrides.value = nextProfiles
-      }
-    },
-    { immediate: true },
-  )
-
   return {
     activeTab,
     tabs,
-    newModels,
-    changedModels,
-    disabledModels,
-    upToDateModels,
-    selectedCreateIds,
-    selectedUpdateIds,
-    selectedEnableIds,
-    alsoSyncDisabledIds,
-    expandedDiffIds,
-    isSyncing,
-    selectedCreatesNeedAdapter,
-    plannedCreateCount,
-    plannedUpdateCount,
-    plannedEnableCount,
-    plannedDisableItems,
-    plannedDeleteItems,
-    totalPlannedActions,
-    profileFor,
-    featureOptionsFor,
-    adapterOptionsFor,
-    setModelType,
-    setAdapterType,
-    isFeatureEnabled,
-    toggleFeature,
-    toggleCreate,
-    toggleUpdate,
-    toggleEnable,
-    toggleAlsoSyncDisabled,
-    toggleDiff,
-    toggleAllCreates,
-    toggleAllUpdates,
-    toggleAllEnables,
+    isSelected,
+    setSelected,
+    toggleSelected,
+    setModelsSelected,
+    isAlsoSync,
+    setAlsoSync,
     updateOptionsFor,
     setUpdateOptions,
     missingActionFor,
     setMissingAction,
     disableNonManualUnreferencedMissing,
     ignoreAllMissing,
+    plannedCreateCount: selectedNewCount,
+    plannedUpdateCount: selectedUpdateCount,
+    plannedEnableCount: selectedEnableCount,
+    plannedDisableItems,
+    plannedDeleteItems,
+    totalPlannedActions,
+    selectedCreatesNeedAdapter,
+    isSyncing,
     submitSync,
   }
 }

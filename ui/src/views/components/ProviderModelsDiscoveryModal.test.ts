@@ -83,6 +83,49 @@ vi.mock('@halo-dev/components', async () => {
     VSpace: container,
     VStatusDot: container,
     VTag: container,
+    VTabbar: def({
+      props: ['activeId', 'items'],
+      emits: ['change'],
+      setup(props, { emit }) {
+        return () =>
+          render(
+            'div',
+            { role: 'tablist' },
+            (props.items as { id: string; label: string; badge?: number }[]).map((item) =>
+              render(
+                'div',
+                {
+                  key: item.id,
+                  role: 'tab',
+                  'aria-selected': String(item.id === props.activeId),
+                  onClick: () => emit('change', item.id),
+                },
+                `${item.label} ${item.badge ?? ''}`,
+              ),
+            ),
+          )
+      },
+    }),
+    VSegmentedControl: def({
+      props: ['modelValue', 'options'],
+      emits: ['update:modelValue'],
+      setup(props, { emit }) {
+        return () =>
+          render(
+            'div',
+            (props.options as { value: string; label: string }[]).map((option) =>
+              render(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => emit('update:modelValue', option.value),
+                },
+                option.label,
+              ),
+            ),
+          )
+      },
+    }),
   }
 })
 
@@ -174,8 +217,12 @@ describe('discovery catalog refresh and sync workflow', () => {
     const wrapper = mountDiscovery()
     const buttons = (label: string) =>
       wrapper.findAll('button').filter((button) => button.text().trim() === label)
-    await wrapper.findAll('input[type="checkbox"]')[0].setValue(true)
-    await wrapper.findAll('input[type="checkbox"]')[1].setValue(true)
+    expect(
+      (wrapper.get('input[aria-label="选择 edited"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (wrapper.get('input[aria-label="选择 untouched"]').element as HTMLInputElement).checked,
+    ).toBe(true)
     await buttons('工具调用')[0].trigger('click')
     await wrapper.get('button[aria-label="刷新能力目录"]').trigger('click')
     await flushPromises()
@@ -220,7 +267,7 @@ describe('discovery catalog refresh and sync workflow', () => {
       }
     })
     const wrapper = mountDiscovery()
-    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('input[aria-label="选择 edited"]').setValue(true)
     const toolButton = wrapper
       .findAll('button')
       .find((button) => button.text().trim() === '工具调用')!
@@ -256,7 +303,7 @@ describe('discovery catalog refresh and sync workflow', () => {
         discoveryData.value = { models: [model('edited', [])], missingModels: [] }
       })
       const wrapper = mountDiscovery()
-      await wrapper.get('input[type="checkbox"]').setValue(true)
+      await wrapper.get('input[aria-label="选择 edited"]').setValue(true)
       await wrapper
         .findAll('button')
         .find((button) => button.text().trim() === label)!
@@ -324,11 +371,19 @@ describe('discovery catalog refresh and sync workflow', () => {
 
     const wrapper = mountDiscovery()
     // Auto-selects 'changed' tab when 'new' is empty
-    const changedTab = wrapper.findAll('button[role="tab"]')[1]
+    const changedTab = wrapper.findAll('[role="tab"]')[1]
     expect(changedTab.attributes('aria-selected')).toBe('true')
 
+    // Model with only manual-protected displayName diff is not preselected
+    expect(
+      wrapper
+        .findAll('button')
+        .find((b) => b.text().trim() === '执行同步')
+        ?.attributes('disabled'),
+    ).toBeDefined()
+
     // Switch to missing tab and mark 'm-old' as disable
-    const missingTab = wrapper.findAll('button[role="tab"]')[4]
+    const missingTab = wrapper.findAll('[role="tab"]')[4]
     await missingTab.trigger('click')
     const disableButton = wrapper.findAll('button').find((b) => b.text().trim() === '禁用')!
     await disableButton.trigger('click')
@@ -386,7 +441,7 @@ describe('discovery catalog refresh and sync workflow', () => {
     }
 
     const wrapper = mountDiscovery()
-    const disabledTab = wrapper.findAll('button[role="tab"]')[2]
+    const disabledTab = wrapper.findAll('[role="tab"]')[2]
     expect(disabledTab.attributes('aria-selected')).toBe('true')
     expect(wrapper.text()).toContain('建议启用')
 
@@ -394,12 +449,17 @@ describe('discovery catalog refresh and sync workflow', () => {
     const viewDiffBtn = wrapper.findAll('button').find((b) => b.text().trim() === '查看差异')!
     await viewDiffBtn.trigger('click')
     expect(wrapper.text()).toContain('流式输出')
-    expect(wrapper.text()).toContain('跳过保护')
+    expect(wrapper.text()).toContain('保留手动')
 
     // Select disabled model to enable, opt in to also sync, and opt in to overwrite manual capabilities
-    await wrapper.findAll('input[type="checkbox"]')[0].setValue(true)
-    await wrapper.findAll('input[type="checkbox"]')[1].setValue(true)
-    await wrapper.findAll('input[type="checkbox"]')[2].setValue(true)
+    const checkboxByLabel = (text: string) =>
+      wrapper
+        .findAll('label')
+        .find((label) => label.text().includes(text))!
+        .get('input[type="checkbox"]')
+    await wrapper.get('input[aria-label="选择 我的离线 GPT-4o"]').setValue(true)
+    await checkboxByLabel('启用时一并同步').setValue(true)
+    await checkboxByLabel('覆盖手动能力').setValue(true)
 
     const syncButton = wrapper.findAll('button').find((b) => b.text().trim() === '执行同步 (1)')!
     await syncButton.trigger('click')

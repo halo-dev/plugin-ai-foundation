@@ -7,6 +7,7 @@ const props = defineProps<{
   status?: ModelCatalogStatus
   refreshing: boolean
   disabled?: boolean
+  compact?: boolean
 }>()
 defineEmits<{ refresh: [] }>()
 
@@ -36,10 +37,35 @@ const statusText = computed(() => {
   }
   return syncedAt.value ? `目录已同步 · ${syncedAt.value}` : '目录已同步'
 })
+
+const compactText = computed(() => {
+  if (isSyncing.value) return '同步目录中'
+  if (!props.status?.available) return '无目录缓存'
+  if (props.status.stale) return '目录缓存较旧'
+  return '目录已同步'
+})
 </script>
 
 <template>
+  <div v-if="compact" class=":uno: flex flex-none gap-1.5 items-center" :title="statusText">
+    <div aria-live="polite" class=":uno: text-xs text-gray-500 flex gap-1.5 items-center">
+      <VStatusDot :color="dotColor" :animate="isSyncing" />
+      <span class=":uno: hidden whitespace-nowrap sm:inline">{{ compactText }}</span>
+    </div>
+    <VButton
+      v-tooltip="'刷新 models.dev 能力目录（不会修改已保存的模型）'"
+      aria-label="刷新能力目录"
+      size="sm"
+      variant="ghost"
+      shape="circle"
+      :disabled="disabled || isSyncing"
+      @click="$emit('refresh')"
+    >
+      <IconRefreshLine :class="{ ':uno: animate-ai-foundation-spin': isSyncing }" />
+    </VButton>
+  </div>
   <div
+    v-else
     class=":uno: px-4 py-2 border-b border-gray-100 bg-white flex gap-3 items-center justify-between"
   >
     <div aria-live="polite" class=":uno: text-xs text-gray-500 flex gap-2 min-w-0 items-center">

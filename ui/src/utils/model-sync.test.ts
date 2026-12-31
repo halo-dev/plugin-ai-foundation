@@ -1,6 +1,10 @@
 import type { DiscoveredModel } from '@/composables/use-models-fetch'
+import type { DiscoveredModelProfile } from '@/utils/model'
 import {
+  buildModelSyncPayload,
   classifyDiscoveryModel,
+  defaultModelSyncSelected,
+  featureChangeTokens,
   formatDefaultSlotLabel,
   formatRecommendedActionLabel,
   formatSyncFieldLabel,
@@ -95,7 +99,7 @@ describe('model-sync utilities', () => {
     expect(syncSummary.summaryText).toContain('跳过 1')
     expect(syncSummary.summaryText).toContain('失败 1')
     expect(syncSummary.hasFailures).toBe(true)
-    expect(syncSummary.detailLines).toEqual(['bad: Not found'])
+    expect(syncSummary.detailLines).toEqual(['bad: Not found', '跳过 dup: Model already exists'])
 
     const batchSummary = summarizeBatchResponse('delete', {
       action: 'delete',
@@ -104,5 +108,154 @@ describe('model-sync utilities', () => {
     })
     expect(batchSummary.summaryText).toBe('成功删除 2 个模型')
     expect(batchSummary.hasFailures).toBe(false)
+  })
+
+  it('preselects importable new and changed models while keeping disabled and missing conservative', () => {
+    expect(defaultModelSyncSelected(baseModel({ syncStatus: 'new' }), 'openai-chat')).toBe(true)
+    expect(defaultModelSyncSelected(baseModel({ syncStatus: 'new' }), undefined)).toBe(false)
+    expect(
+      defaultModelSyncSelected(
+        baseModel({
+          syncStatus: 'changed',
+          localModel: { name: 'm1', displayName: 'M1', enabled: true, modelType: 'language' },
+        }),
+      ),
+    ).toBe(true)
+    expect(
+      defaultModelSyncSelected(
+        baseModel({
+          syncStatus: 'up-to-date',
+          localModel: { name: 'm1', displayName: 'M1', enabled: true, modelType: 'language' },
+        }),
+      ),
+    ).toBe(false)
+    expect(
+      defaultModelSyncSelected(
+        baseModel({
+          syncStatus: 'changed',
+          localModel: { name: 'm1', displayName: 'M1', enabled: false, modelType: 'language' },
+        }),
+      ),
+    ).toBe(false)
+    expect(
+      defaultModelSyncSelected(
+        baseModel({
+          syncStatus: 'changed',
+          localModel: { name: 'm1', displayName: 'M1', enabled: true, modelType: 'language' },
+          changes: [
+            {
+              field: 'modelType',
+              localValue: 'embedding',
+              discoveredValue: 'language',
+              protectedByManualOverride: false,
+              impact: 'breaking',
+            },
+          ],
+        }),
+      ),
+    ).toBe(false)
+    expect(
+      defaultModelSyncSelected(
+        baseModel({
+          syncStatus: 'changed',
+          localModel: { name: 'm1', displayName: 'M1', enabled: true, modelType: 'language' },
+          changes: [
+            {
+              field: 'displayName',
+              localValue: 'Local',
+              discoveredValue: 'gpt-4o',
+              protectedByManualOverride: true,
+              impact: 'overwrite-manual',
+            },
+          ],
+        }),
+      ),
+    ).toBe(false)
+  })
+
+  it('marks only newly discovered features as added tokens', () => {
+    expect(featureChangeTokens('streaming', 'streaming,tool-call,structured-output')).toEqual([
+      { label: '流式输出', added: false },
+      { label: '工具调用', added: true },
+      { label: '结构化输出', added: true },
+    ])
+    expect(featureChangeTokens('streaming', '')).toEqual([])
+  })
+
+  it('builds sync payloads from explicit draft overrides without counting stale ids', () => {
+    const newResolved = baseModel({ modelId: 'new-1', displayName: 'New One', syncStatus: 'new' })
+    const newMissingAdapter = baseModel({
+      modelId: 'new-2',
+      displayName: 'New Two',
+      syncStatus: 'new',
+      adapterType: undefined,
+    })
+    const changed = baseModel({
+      modelId: 'chg-1',
+      syncStatus: 'changed',
+      localModel: { name: 'local-chg', displayName: 'Local', enabled: true, modelType: 'language' },
+    })
+    const disabled = baseModel({
+      modelId: 'dis-1',
+      syncStatus: 'changed',
+      localModel: {
+        name: 'local-dis',
+        displayName: 'Disabled',
+        enabled: false,
+        modelType: 'language',
+      },
+    })
+    const profiles: Record<string, DiscoveredModelProfile> = {
+      'new-1': { modelType: 'language', adapterType: 'openai-chat', features: ['streaming'] },
+      'new-2': { modelType: 'language', features: ['streaming'] },
+    }
+
+    const payload = buildModelSyncPayload({
+      newModels: [newResolved, newMissingAdapter],
+      changedModels: [changed],
+      disabledModels: [disabled],
+      missingModels: [
+        { name: 'gone-1', modelId: 'gone-1', modelType: 'language' },
+        { name: 'gone-2', modelId: 'gone-2', modelType: 'language' },
+      ],
+      drafts: {
+        'new-1': { selected: false },
+        'new-2': { selected: true },
+        'chg-1': {
+          updateOptions: {
+            syncDisplayName: true,
+            overwriteManualCapabilities: false,
+            syncStructure: false,
+          },
+        },
+        'dis-1': { selected: true, alsoSync: true },
+        stale: { selected: true },
+      },
+      missingActions: { 'gone-1': 'disable', 'gone-2': 'delete' },
+      profileFor: (model) => profiles[model.modelId] || { modelType: 'language', features: [] },
+      manualConstraintsFor: () => undefined,
+    })
+
+    expect(payload.create.map((item) => item.modelId)).toEqual(['new-2'])
+    expect(payload.create[0].adapterType).toBeUndefined()
+    expect(payload.update).toEqual([
+      {
+        name: 'local-chg',
+        modelId: 'chg-1',
+        syncDisplayName: true,
+        overwriteManualCapabilities: false,
+        syncStructure: false,
+      },
+      {
+        name: 'local-dis',
+        modelId: 'dis-1',
+        syncDisplayName: false,
+        overwriteManualCapabilities: false,
+        syncStructure: false,
+      },
+    ])
+    expect(payload.enableNames).toEqual(['local-dis'])
+    expect(payload.disableNames).toEqual(['gone-1'])
+    expect(payload.deleteNames).toEqual(['gone-2'])
   })
 })

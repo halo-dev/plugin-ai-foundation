@@ -1,14 +1,19 @@
 import type {
   DefaultModelSlots,
+  MissingLocalModelItem,
   ModelBatchActionRequestActionEnum,
   ModelBatchActionResponse,
+  ModelParameterConstraints,
+  ModelSyncCreateItem,
   ModelSyncFieldChange,
+  ProviderModelsSyncRequest,
   ProviderModelsSyncResponse,
   ProviderTypeInfo,
 } from '@/api/generated'
 import { DiscoveredModelItemSyncStatusEnum } from '@/api/generated'
 import type { DiscoveredModel } from '@/composables/use-models-fetch'
 import { modelFeatureLabel, modelTypeLabel } from '@/types'
+import type { DiscoveredModelProfile } from './model'
 
 export type DiscoverySyncTab = 'new' | 'changed' | 'disabled' | 'upToDate' | 'missing'
 
@@ -26,6 +31,116 @@ export function defaultModelSyncUpdateOptions(): ModelSyncUpdateOptions {
     overwriteManualCapabilities: false,
     syncStructure: false,
   }
+}
+
+export interface ModelSyncDraft {
+  selected?: boolean
+  alsoSync?: boolean
+  updateOptions?: ModelSyncUpdateOptions
+}
+
+export function defaultModelSyncSelected(
+  model: DiscoveredModel,
+  resolvedAdapterType?: string | null,
+): boolean {
+  const kind = classifyDiscoveryModel(model)
+  if (kind === 'new') return Boolean(resolvedAdapterType)
+  if (kind === 'changed') {
+    return !model.changes?.length || model.changes.some((change) => change.impact === 'safe')
+  }
+  return false
+}
+
+export function updateOptionsForDraft(draft?: ModelSyncDraft): ModelSyncUpdateOptions {
+  return draft?.updateOptions || defaultModelSyncUpdateOptions()
+}
+
+export function featureChangeTokens(
+  localValue?: string | null,
+  discoveredValue?: string | null,
+): { label: string; added: boolean }[] {
+  const localItems = new Set(
+    (localValue || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )
+  const remoteItems = (discoveredValue || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (!remoteItems.length) return []
+  return remoteItems.map((item) => ({
+    label: modelFeatureLabel(item),
+    added: !localItems.has(item),
+  }))
+}
+
+export interface BuildModelSyncPayloadInput {
+  newModels: DiscoveredModel[]
+  changedModels: DiscoveredModel[]
+  disabledModels: DiscoveredModel[]
+  missingModels: MissingLocalModelItem[]
+  drafts: Record<string, ModelSyncDraft>
+  missingActions: Record<string, MissingModelAction>
+  profileFor: (model: DiscoveredModel) => DiscoveredModelProfile
+  manualConstraintsFor: (model: DiscoveredModel) => ModelParameterConstraints | undefined
+}
+
+export function buildModelSyncPayload(
+  input: BuildModelSyncPayloadInput,
+): Required<ProviderModelsSyncRequest> {
+  const { drafts, missingActions, profileFor } = input
+  const isSelected = (model: DiscoveredModel) => {
+    const draft = drafts[model.modelId]
+    return draft?.selected ?? defaultModelSyncSelected(model, profileFor(model).adapterType)
+  }
+  const updateItem = (model: DiscoveredModel) => {
+    const opts = updateOptionsForDraft(drafts[model.modelId])
+    return {
+      name: model.localModel!.name!,
+      modelId: model.modelId,
+      syncDisplayName: opts.syncDisplayName,
+      overwriteManualCapabilities: opts.overwriteManualCapabilities,
+      syncStructure: opts.syncStructure,
+    }
+  }
+
+  const create: ModelSyncCreateItem[] = input.newModels.filter(isSelected).map((model) => {
+    const profile = profileFor(model)
+    return {
+      modelId: model.modelId,
+      displayName: model.displayName || model.modelId,
+      modelType: profile.modelType,
+      adapterType: profile.adapterType,
+      features: profile.features,
+      parameterConstraints: input.manualConstraintsFor(model),
+    }
+  })
+
+  const update = [
+    ...input.changedModels
+      .filter(isSelected)
+      .filter((model) => model.localModel?.name)
+      .map(updateItem),
+    ...input.disabledModels
+      .filter((model) => isSelected(model) && drafts[model.modelId]?.alsoSync)
+      .filter((model) => model.localModel?.name)
+      .map(updateItem),
+  ]
+
+  const enableNames = input.disabledModels
+    .filter(isSelected)
+    .map((model) => model.localModel?.name)
+    .filter((name): name is string => Boolean(name))
+  const disableNames = input.missingModels
+    .filter((item) => item.name && missingActions[item.name] === 'disable')
+    .map((item) => item.name!)
+  const deleteNames = input.missingModels
+    .filter((item) => item.name && missingActions[item.name] === 'delete')
+    .map((item) => item.name!)
+
+  return { create, update, enableNames, disableNames, deleteNames }
 }
 
 export function classifyDiscoveryModel(
@@ -165,9 +280,14 @@ export function summarizeSyncResponse(response: ProviderModelsSyncResponse) {
   if (failed.length > 0) parts.push(`失败 ${failed.length}`)
 
   const summaryText = parts.length > 0 ? `同步完成：${parts.join('，')}` : '同步完成，无变更'
-  const detailLines = failed.map(
-    (item) => `${item.modelId || item.name || '未知模型'}: ${item.message || '执行失败'}`,
-  )
+  const detailLines = [
+    ...failed.map(
+      (item) => `${item.modelId || item.name || '未知模型'}: ${item.message || '执行失败'}`,
+    ),
+    ...skipped.map(
+      (item) => `跳过 ${item.modelId || item.name || '未知模型'}: ${item.reason || '无需变更'}`,
+    ),
+  ]
 
   return {
     summaryText,
