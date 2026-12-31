@@ -55,6 +55,33 @@ export function updateOptionsForDraft(draft?: ModelSyncDraft): ModelSyncUpdateOp
   return draft?.updateOptions || defaultModelSyncUpdateOptions()
 }
 
+export function matchesModelKeyword(
+  query: string | undefined,
+  fields: Array<string | null | undefined>,
+): boolean {
+  const q = (query || '').trim().toLowerCase()
+  if (!q) return true
+  return fields.some((field) => !!field && field.toLowerCase().includes(q))
+}
+
+export function matchesDiscoveredModelKeyword(model: DiscoveredModel, query: string): boolean {
+  return matchesModelKeyword(query, [
+    model.modelId,
+    model.displayName,
+    model.localModel?.displayName,
+    model.localModel?.name,
+  ])
+}
+
+export function matchesMissingModelKeyword(item: MissingLocalModelItem, query: string): boolean {
+  return matchesModelKeyword(query, [item.modelId, item.displayName, item.name])
+}
+
+export function formatDetailToastMessage(summary: string, detailLines: string[]): string {
+  if (!detailLines.length) return summary
+  return `${summary}；${detailLines.join('；')}`
+}
+
 export function featureChangeTokens(
   localValue?: string | null,
   discoveredValue?: string | null,

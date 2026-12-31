@@ -91,4 +91,29 @@ describe('useModelBatchActions', () => {
       modelBatchActionRequest: { action: 'enable', names: ['m1', 'm2'] },
     })
   })
+
+  it('keeps failed selections and formats partial-failure toast details on one line', async () => {
+    vi.mocked(aiConsoleApiClient.model.batchOperateModels).mockResolvedValue({
+      data: {
+        action: 'disable',
+        succeeded: ['m1'],
+        failed: [
+          { name: 'm2', message: '锁定失败甲' },
+          { name: 'm3', message: '锁定失败乙' },
+        ],
+      },
+    } as never)
+    const models = ref<AiModel[]>([model('m1', 'One'), model('m2', 'Two'), model('m3', 'Three')])
+    const batch = useModelBatchActions(models)
+
+    batch.toggleAllVisible(true)
+    batch.handleBatchDisable()
+    await flushPromises()
+
+    expect(Toast.warning).toHaveBeenCalledTimes(1)
+    const toastMessage = vi.mocked(Toast.warning).mock.calls[0][0]
+    expect(toastMessage).not.toContain('\n')
+    expect(toastMessage).toContain('m2: 锁定失败甲；m3: 锁定失败乙')
+    expect(batch.selectedCount.value).toBe(2)
+  })
 })

@@ -37,6 +37,8 @@ import run.halo.aifoundation.provider.support.ModelFeature;
 import run.halo.aifoundation.provider.support.ModelType;
 import run.halo.aifoundation.provider.support.ProviderClientCache;
 import run.halo.aifoundation.provider.support.SecretResolver;
+import run.halo.aifoundation.setting.DefaultModelSlotStore;
+import run.halo.aifoundation.setting.DefaultModelSlots;
 import run.halo.app.extension.Metadata;
 import run.halo.app.extension.ReactiveExtensionClient;
 
@@ -46,6 +48,7 @@ class ProviderConsoleEndpointTest {
     private final ProviderClientCache providerClientCache = mock(ProviderClientCache.class);
     private final SecretResolver secretResolver = mock(SecretResolver.class);
     private final ModelsDevCatalogService catalogService = mock(ModelsDevCatalogService.class);
+    private final DefaultModelSlotStore defaultModelSlotStore = mock(DefaultModelSlotStore.class);
     private AiProviderType openAiType;
 
     private WebTestClient webTestClient;
@@ -64,6 +67,7 @@ class ProviderConsoleEndpointTest {
                         AdapterType.OPENAI_IMAGE));
         when(providerClientCache.getProviderTypeMap()).thenReturn(Map.of("openai", openAiType));
         when(providerClientCache.getProviderType("openai")).thenReturn(openAiType);
+        when(defaultModelSlotStore.get()).thenReturn(Mono.just(new DefaultModelSlots()));
 
         var endpoint = new ProviderConsoleEndpoint(
                 client,
@@ -71,7 +75,8 @@ class ProviderConsoleEndpointTest {
                 secretResolver,
                 new ParameterMappingValidator(new ParameterMappingTemplateRegistry()),
                 new ModelCatalogEnricher(catalogService),
-                catalogService);
+                catalogService,
+                defaultModelSlotStore);
         webTestClient = WebTestClient.bindToRouterFunction(endpoint.endpoint())
                 .configureClient()
                 .build();
@@ -565,8 +570,20 @@ class ProviderConsoleEndpointTest {
         localMissing.getSpec().setAdapterType(AdapterType.OPENAI_CHAT);
         localMissing.getSpec().setDiscoverySource(DiscoverySource.REMOTE);
 
+        var localManualMissing = model("openai-prod", "custom-ft");
+        localManualMissing.getSpec().setDisplayName("Custom FT");
+        localManualMissing.getSpec().setEnabled(true);
+        localManualMissing.getSpec().setModelType(ModelType.LANGUAGE);
+        localManualMissing.getSpec().setAdapterType(AdapterType.OPENAI_CHAT);
+        localManualMissing.getSpec().setFeatures(List.of(ModelFeature.STREAMING));
+        localManualMissing.getSpec().setDiscoverySource(DiscoverySource.MANUAL);
+
         when(client.fetch(AiProvider.class, "openai-prod")).thenReturn(Mono.just(provider));
-        when(client.listAll(eq(AiModel.class), any(), any())).thenReturn(Flux.just(localExisting, localMissing));
+        when(client.listAll(eq(AiModel.class), any(), any()))
+                .thenReturn(Flux.just(localExisting, localMissing, localManualMissing));
+        var slots = new DefaultModelSlots();
+        slots.setLanguageModelName(localMissing.getMetadata().getName());
+        when(defaultModelSlotStore.get()).thenReturn(Mono.just(slots));
         when(secretResolver.resolveApiKey(isNull())).thenReturn(Mono.just("sk-test"));
         when(openAiType.getSupportedFeatures(any()))
                 .thenReturn(List.of(ModelFeature.STREAMING, ModelFeature.TOOL_CALL));
@@ -603,7 +620,7 @@ class ProviderConsoleEndpointTest {
                 .jsonPath("$.summary.changedCount")
                 .isEqualTo(1)
                 .jsonPath("$.summary.missingCount")
-                .isEqualTo(1)
+                .isEqualTo(2)
                 .jsonPath("$.models[0].syncStatus")
                 .isEqualTo("changed")
                 .jsonPath("$.models[0].localModel.name")
@@ -611,7 +628,21 @@ class ProviderConsoleEndpointTest {
                 .jsonPath("$.models[1].syncStatus")
                 .isEqualTo("new")
                 .jsonPath("$.missingModels[0].modelId")
-                .isEqualTo("gpt-3.5-turbo");
+                .isEqualTo("gpt-3.5-turbo")
+                .jsonPath("$.missingModels[0].likelyManual")
+                .isEqualTo(false)
+                .jsonPath("$.missingModels[0].referencedDefaultSlots[0]")
+                .isEqualTo("language")
+                .jsonPath("$.missingModels[1].modelId")
+                .isEqualTo("custom-ft")
+                .jsonPath("$.missingModels[1].likelyManual")
+                .isEqualTo(true)
+                .jsonPath("$.models[0].changes")
+                .value(changes -> assertThat(((List<?>) changes)
+                                .stream()
+                                        .map(c -> (Object) ((Map<?, ?>) c).get("field"))
+                                        .toList())
+                        .contains("displayName", "features"));
     }
 
     @Test

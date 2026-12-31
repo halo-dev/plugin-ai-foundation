@@ -93,6 +93,11 @@ class ProviderModelSyncService {
                         return Mono.empty();
                     }
                     var discovered = discoveredMap.get(item.modelId());
+                    if (discovered == null) {
+                        skipped.add(new ProviderModelsSyncResponse.ModelSyncSkippedItem(
+                                item.modelId(), null, "create", "Model was not returned by remote discovery"));
+                        return Mono.empty();
+                    }
                     var newModel = syncMerger.buildNewModel(provider, providerType, item, discovered);
                     return modelWriteService
                             .create(newModel)

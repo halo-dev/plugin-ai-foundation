@@ -13,6 +13,9 @@ import {
   buildModelSyncPayload,
   defaultModelSyncSelected,
   formatDefaultSlotLabel,
+  formatDetailToastMessage,
+  matchesDiscoveredModelKeyword,
+  matchesMissingModelKeyword,
   summarizeSyncResponse,
   updateOptionsForDraft,
   type DiscoverySyncTab,
@@ -31,6 +34,7 @@ export interface ProviderModelSyncContext {
   disabledModels: Ref<DiscoveredModel[]>
   upToDateModels: Ref<DiscoveredModel[]>
   missingModels: Ref<MissingLocalModelItem[]>
+  keyword: Ref<string>
   profileFor: (model: DiscoveredModel) => DiscoveredModelProfile
   manualConstraintsFor: (model: DiscoveredModel) => ModelParameterConstraints | undefined
   isLoading: Ref<boolean>
@@ -48,11 +52,40 @@ export function useProviderModelSync(ctx: ProviderModelSyncContext) {
   const isSyncing = shallowRef(false)
 
   const tabs = computed(() => [
-    { key: 'new' as const, label: '新增', count: ctx.newModels.value.length },
-    { key: 'changed' as const, label: '有更新', count: ctx.changedModels.value.length },
-    { key: 'disabled' as const, label: '已禁用', count: ctx.disabledModels.value.length },
-    { key: 'upToDate' as const, label: '无变化', count: ctx.upToDateModels.value.length },
-    { key: 'missing' as const, label: '远端未返回', count: ctx.missingModels.value.length },
+    {
+      key: 'new' as const,
+      label: '新增',
+      count: ctx.newModels.value.filter((m) => matchesDiscoveredModelKeyword(m, ctx.keyword.value))
+        .length,
+    },
+    {
+      key: 'changed' as const,
+      label: '有更新',
+      count: ctx.changedModels.value.filter((m) =>
+        matchesDiscoveredModelKeyword(m, ctx.keyword.value),
+      ).length,
+    },
+    {
+      key: 'disabled' as const,
+      label: '已禁用',
+      count: ctx.disabledModels.value.filter((m) =>
+        matchesDiscoveredModelKeyword(m, ctx.keyword.value),
+      ).length,
+    },
+    {
+      key: 'upToDate' as const,
+      label: '无变化',
+      count: ctx.upToDateModels.value.filter((m) =>
+        matchesDiscoveredModelKeyword(m, ctx.keyword.value),
+      ).length,
+    },
+    {
+      key: 'missing' as const,
+      label: '远端未返回',
+      count: ctx.missingModels.value.filter((item) =>
+        matchesMissingModelKeyword(item, ctx.keyword.value),
+      ).length,
+    },
   ])
 
   watch(
@@ -265,8 +298,7 @@ export function useProviderModelSync(ctx: ProviderModelSyncContext) {
       })
       const result = summarizeSyncResponse(data)
       if (result.hasWarnings) {
-        const detail = result.detailLines.length ? `\n${result.detailLines.join('\n')}` : ''
-        Toast.warning(`${result.summaryText}${detail}`)
+        Toast.warning(formatDetailToastMessage(result.summaryText, result.detailLines))
       } else {
         Toast.success(result.summaryText)
       }

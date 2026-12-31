@@ -32,6 +32,7 @@ import run.halo.aifoundation.provider.support.ProviderClientCache;
 import run.halo.aifoundation.provider.support.SecretResolver;
 import run.halo.aifoundation.provider.support.UriReferencePolicy;
 import run.halo.aifoundation.setting.DefaultModelSlotStore;
+import run.halo.aifoundation.setting.DefaultModelSlots;
 import run.halo.app.core.extension.endpoint.CustomEndpoint;
 import run.halo.app.extension.GroupVersion;
 import run.halo.app.extension.ListOptions;
@@ -81,18 +82,36 @@ public class ProviderConsoleEndpoint implements CustomEndpoint {
                 providerClientCache,
                 secretResolver,
                 parameterMappingValidator,
+                catalogEnricher,
+                catalogService,
+                new DefaultModelSlotStore(client, null) {
+                    @Override
+                    public Mono<DefaultModelSlots> get() {
+                        return Mono.just(new DefaultModelSlots());
+                    }
+                });
+    }
+
+    ProviderConsoleEndpoint(
+            ReactiveExtensionClient client,
+            ProviderClientCache providerClientCache,
+            SecretResolver secretResolver,
+            ParameterMappingValidator parameterMappingValidator,
+            ModelCatalogEnricher catalogEnricher,
+            ModelsDevCatalogService catalogService,
+            DefaultModelSlotStore defaultModelSlotStore) {
+        this(
+                client,
+                providerClientCache,
+                secretResolver,
+                parameterMappingValidator,
                 catalogService,
                 new ProviderModelSyncService(
                         client,
                         secretResolver,
                         catalogEnricher,
                         catalogService,
-                        new DefaultModelSlotStore(client, null) {
-                            @Override
-                            public Mono<run.halo.aifoundation.setting.DefaultModelSlots> get() {
-                                return Mono.just(new run.halo.aifoundation.setting.DefaultModelSlots());
-                            }
-                        },
+                        defaultModelSlotStore,
                         new ModelDiscoverySyncPlanner(new ModelSyncMerger()),
                         new ModelSyncMerger(),
                         new AiModelWriteService(

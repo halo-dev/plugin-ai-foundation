@@ -11,7 +11,7 @@ import { featureConstraints, featuresWithConstraints } from '@/utils/model-featu
 import { Dialog } from '@halo-dev/components'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import ProviderModelsDiscoveryModal from './ProviderModelsDiscoveryModal.vue'
 
 const discoveryData = ref<{
@@ -115,12 +115,13 @@ vi.mock('@halo-dev/components', async () => {
         return () =>
           render(
             'div',
-            (props.options as { value: string; label: string }[]).map((option) =>
+            (props.options as { value: string; label: string; badge?: number }[]).map((option) =>
               render(
                 'button',
                 {
                   type: 'button',
                   'data-value': option.value,
+                  'data-badge': option.badge !== undefined ? String(option.badge) : undefined,
                   'aria-pressed': String(props.modelValue === option.value),
                   onClick: () => emit('update:modelValue', option.value),
                 },
@@ -167,7 +168,24 @@ function mountDiscovery() {
   }
   return mount(ProviderModelsDiscoveryModal, {
     props: { provider },
-    global: { stubs: { SearchInput: true }, directives: { tooltip: tooltipStub } },
+    global: {
+      stubs: {
+        SearchInput: defineComponent({
+          props: ['modelValue'],
+          emits: ['update:modelValue'],
+          setup(props, { emit }) {
+            return () =>
+              h('input', {
+                value: props.modelValue,
+                placeholder: '搜索模型名称或 ID',
+                onInput: (e: Event) =>
+                  emit('update:modelValue', (e.target as HTMLInputElement).value),
+              })
+          },
+        }),
+      },
+      directives: { tooltip: tooltipStub },
+    },
   })
 }
 
@@ -517,6 +535,125 @@ describe('discovery catalog refresh and sync workflow', () => {
         deleteNames: [],
       },
     })
+    wrapper.unmount()
+  })
+
+  it('filters by substring with per-group match badges and cross-group jump actions', async () => {
+    discoveryData.value = {
+      models: [
+        model('gpt-4o-mini', ['streaming'], {
+          syncStatus: 'changed',
+          displayName: 'gpt-4o-mini',
+          localModel: {
+            name: 'local-gpt-4o-mini',
+            displayName: '离线GPT-mini',
+            enabled: true,
+            modelType: 'language',
+          },
+        }),
+        model('gpt-4.1', ['streaming'], { syncStatus: 'new', displayName: 'gpt-4.1' }),
+      ],
+      missingModels: [
+        {
+          name: 'm-legacy',
+          modelId: 'legacy-remote',
+          displayName: 'Legacy Remote',
+          enabled: true,
+          modelType: 'language',
+          likelyManual: false,
+        },
+      ],
+    }
+
+    const wrapper = mountDiscovery()
+    await wrapper.get('button[data-value="changed"]').trigger('click')
+    expect(wrapper.findAll('input[aria-label^="选择 "]')).toHaveLength(1)
+    expect(wrapper.find('input[aria-label="选择 离线GPT-mini"]').exists()).toBe(true)
+
+    const search = wrapper.get('input[placeholder="搜索模型名称或 ID"]')
+    await search.setValue('gpt-4.1')
+
+    expect(wrapper.get('button[data-value="new"]').attributes('data-badge')).toBe('1')
+    expect(wrapper.get('button[data-value="changed"]').attributes('data-badge')).toBe('0')
+    expect(wrapper.findAll('input[aria-label^="选择 "]')).toHaveLength(0)
+    expect(wrapper.find('input[aria-label="选择 离线GPT-mini"]').exists()).toBe(false)
+
+    const jumpNew = wrapper
+      .findAll('button')
+      .find(
+        (b) => !b.attributes('data-value') && b.text().includes('新增') && b.text().includes('1'),
+      )!
+    await jumpNew.trigger('click')
+    expect(wrapper.get('button[data-value="new"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('input[aria-label="选择 gpt-4.1"]').exists()).toBe(true)
+
+    await search.setValue('legacy-remote')
+    expect(wrapper.get('button[data-value="missing"]').attributes('data-badge')).toBe('1')
+    expect(wrapper.get('button[data-value="new"]').attributes('data-badge')).toBe('0')
+    const jumpMissing = wrapper
+      .findAll('button')
+      .find(
+        (b) =>
+          !b.attributes('data-value') && b.text().includes('远端未返回') && b.text().includes('1'),
+      )!
+    await jumpMissing.trigger('click')
+    expect(wrapper.get('button[data-value="missing"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('legacy-remote')
+    wrapper.unmount()
+  })
+
+  it('updates diff result labels and sync payload when display name override toggles', async () => {
+    discoveryData.value = {
+      models: [
+        model('gpt-4o', ['streaming'], {
+          syncStatus: 'changed',
+          localModel: {
+            name: 'm-gpt-4o',
+            displayName: '本地自定义名',
+            enabled: true,
+            modelType: 'language',
+          },
+          changes: [
+            {
+              field: 'displayName',
+              localValue: '本地自定义名',
+              discoveredValue: 'gpt-4o',
+              protectedByManualOverride: true,
+              impact: 'overwrite-manual',
+            },
+          ],
+        }),
+      ],
+      missingModels: [],
+    }
+
+    const wrapper = mountDiscovery()
+    await wrapper.get('input[aria-label="选择 本地自定义名"]').setValue(true)
+    const viewDiff = wrapper.findAll('button').find((b) => b.text().trim() === '查看差异')!
+    await viewDiff.trigger('click')
+    expect(wrapper.text()).toContain('保留本地')
+
+    const overrideLabel = wrapper
+      .findAll('label')
+      .find((l) => l.text().includes('覆盖显示名'))!
+      .get('input[type="checkbox"]')
+    await overrideLabel.setValue(true)
+    expect(wrapper.text()).toContain('将覆盖')
+    expect(wrapper.text()).not.toContain('保留本地')
+
+    const syncButton = wrapper.findAll('button').find((b) => b.text().trim() === '执行同步 (1)')!
+    await syncButton.trigger('click')
+    expect(Dialog.warning).toHaveBeenCalledTimes(1)
+    const dialogArg = vi.mocked(Dialog.warning).mock.calls[0][0] as {
+      onConfirm: () => Promise<void>
+    }
+    await dialogArg.onConfirm()
+    await flushPromises()
+
+    const payload = vi.mocked(aiConsoleApiClient.provider.syncProviderModels).mock.calls[0][0]
+      .providerModelsSyncRequest
+    expect(payload.update).toHaveLength(1)
+    expect(payload.update![0].syncDisplayName).toBe(true)
     wrapper.unmount()
   })
 })

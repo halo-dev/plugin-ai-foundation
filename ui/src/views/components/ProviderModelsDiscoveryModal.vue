@@ -27,6 +27,8 @@ import {
   formatDefaultSlotLabel,
   formatRecommendedActionLabel,
   hasBreakingChange,
+  matchesDiscoveredModelKeyword,
+  matchesMissingModelKeyword,
   type DiscoverySyncTab,
   type MissingModelAction,
 } from '@/utils/model-sync'
@@ -44,7 +46,6 @@ import {
   VSpace,
   VTag,
 } from '@halo-dev/components'
-import { useFuse } from '@vueuse/integrations/useFuse'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import ModelCatalogProvenance from './ModelCatalogProvenance.vue'
 import ModelCatalogStatus from './ModelCatalogStatus.vue'
@@ -142,6 +143,7 @@ const {
   disabledModels,
   upToDateModels,
   missingModels,
+  keyword,
   profileFor,
   manualConstraintsFor: manualFeatureConstraints,
   isLoading,
@@ -149,22 +151,8 @@ const {
   onSyncCompleted: () => modal.value?.close(),
 })
 
-const { results: discoveredSearchResults } = useFuse(keyword, allModels, {
-  fuseOptions: {
-    keys: ['displayName', 'modelId', 'localModel.displayName'],
-    threshold: 0.3,
-  },
-})
-
-const { results: missingSearchResults } = useFuse(keyword, missingModels, {
-  fuseOptions: {
-    keys: ['displayName', 'modelId'],
-    threshold: 0.3,
-  },
-})
-
 const filteredDiscovered = computed(() =>
-  keyword.value ? discoveredSearchResults.value.map((r) => r.item) : allModels.value,
+  allModels.value.filter((model) => matchesDiscoveredModelKeyword(model, keyword.value)),
 )
 
 const currentKind = computed(() => (activeTab.value === 'missing' ? 'upToDate' : activeTab.value))
@@ -178,7 +166,7 @@ const currentTabModels = computed(() =>
 )
 
 const filteredMissingModels = computed(() =>
-  keyword.value ? missingSearchResults.value.map((r) => r.item) : missingModels.value,
+  missingModels.value.filter((item) => matchesMissingModelKeyword(item, keyword.value)),
 )
 
 const sortedMissingModels = computed(() =>
@@ -208,6 +196,12 @@ const modelTypeOptions = computed(() => modelTypeOptionsForProviderType(selected
 
 const tabSegmentOptions = computed(() =>
   tabs.value.map((tab) => ({ value: tab.key, label: tab.label, badge: tab.count })),
+)
+
+const otherMatchingTabs = computed(() =>
+  keyword.value.trim() && currentTabFilteredCount.value === 0
+    ? tabs.value.filter((tab) => tab.key !== activeTab.value && tab.count > 0)
+    : [],
 )
 
 const TAB_HINTS: Record<Exclude<DiscoverySyncTab, 'missing'>, string> = {
@@ -342,7 +336,7 @@ onMounted(() => {
               id="model-discovery-search-input"
               sync
               v-model="keyword"
-              placeholder="搜索模型..."
+              placeholder="搜索模型名称或 ID"
             />
           </div>
           <ModelCatalogStatus
@@ -438,9 +432,28 @@ onMounted(() => {
         <VEmpty v-else-if="!hasAnyData" title="无数据" message="无法获取到模型列表" />
         <VEmpty
           v-else-if="currentTabFilteredCount === 0"
-          :title="keyword ? '无匹配结果' : '当前分组暂无模型'"
-          :message="keyword ? '未找到匹配的模型' : '可以切换到其他分组查看'"
-        />
+          :title="keyword.trim() ? '当前分组无匹配' : '当前分组暂无模型'"
+          :message="
+            keyword.trim()
+              ? otherMatchingTabs.length
+                ? '以下分组有匹配模型'
+                : '未找到匹配的模型'
+              : '可以切换到其他分组查看'
+          "
+        >
+          <template v-if="otherMatchingTabs.length" #actions>
+            <div class=":uno: flex flex-wrap gap-2 justify-center">
+              <VButton
+                v-for="tab in otherMatchingTabs"
+                :key="tab.key"
+                size="sm"
+                @click="activeTab = tab.key"
+              >
+                {{ tab.label }}（{{ tab.count }}）
+              </VButton>
+            </div>
+          </template>
+        </VEmpty>
 
         <!-- NEW TAB -->
         <div v-else-if="activeTab === 'new'">

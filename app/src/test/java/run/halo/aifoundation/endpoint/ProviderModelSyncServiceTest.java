@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -77,6 +78,52 @@ class ProviderModelSyncServiceTest {
         when(providerType.recommendAdapterType(any(DiscoveredModel.class)))
                 .thenReturn(Optional.of(AdapterType.OPENAI_CHAT));
         when(slotStore.get()).thenReturn(Mono.just(new DefaultModelSlots()));
+    }
+
+    @Test
+    void syncSkipsCreateWhenModelNotReturnedByRemoteDiscovery() {
+        when(secretResolver.resolveApiKey(any())).thenReturn(Mono.just("sk-test"));
+        when(providerType.discoverModels(provider, "sk-test"))
+                .thenReturn(Mono.just(List.of(new DiscoveredModel(
+                        "gpt-4o",
+                        "GPT-4o",
+                        ModelType.LANGUAGE,
+                        Set.of(ModelFeature.STREAMING),
+                        AdapterType.OPENAI_CHAT,
+                        DiscoverySource.REMOTE,
+                        DiscoveryConfidence.HIGH))));
+        when(writeService.create(any(AiModel.class))).thenAnswer(inv -> {
+            AiModel saved = inv.getArgument(0);
+            saved.getMetadata().setName("saved-" + saved.getSpec().getModelId());
+            return Mono.just(saved);
+        });
+
+        var request = new ProviderModelsSyncRequest(
+                List.of(
+                        new ProviderModelsSyncRequest.ModelSyncCreateItem(
+                                "gpt-4o", null, ModelType.LANGUAGE, AdapterType.OPENAI_CHAT, List.of(), null),
+                        new ProviderModelsSyncRequest.ModelSyncCreateItem(
+                                "not-from-remote", null, ModelType.LANGUAGE, AdapterType.OPENAI_CHAT, List.of(), null)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
+
+        StepVerifier.create(syncService.syncModels(provider, providerType, request))
+                .assertNext(response -> {
+                    assertThat(response.created()).containsExactly("saved-gpt-4o");
+                    assertThat(response.failed()).isEmpty();
+                    assertThat(response.skipped()).hasSize(1);
+                    assertThat(response.skipped().get(0).modelId()).isEqualTo("not-from-remote");
+                    assertThat(response.skipped().get(0).action()).isEqualTo("create");
+                    assertThat(response.skipped().get(0).reason())
+                            .isEqualTo("Model was not returned by remote discovery");
+                })
+                .verifyComplete();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(AiModel.class);
+        verify(writeService, times(1)).create(captor.capture());
+        assertThat(captor.getValue().getSpec().getModelId()).isEqualTo("gpt-4o");
     }
 
     @Test

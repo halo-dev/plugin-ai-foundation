@@ -7,6 +7,7 @@ import { QK_MODEL_PARAMETERS, QK_MODEL_PARAMETER_SOURCE } from '@/composables/us
 import { QK_DISCOVERED_MODELS, QK_MODELS } from '@/composables/use-models-fetch'
 import {
   formatDefaultSlotLabel,
+  formatDetailToastMessage,
   referencedDefaultSlotsForModel,
   summarizeBatchResponse,
 } from '@/utils/model-sync'
@@ -100,7 +101,7 @@ export function useModelBatchActions(
       })
       const summary = summarizeBatchResponse(action, data)
       if (summary.hasFailures) {
-        Toast.warning(`${summary.summaryText}\n${summary.detailLines.join('\n')}`)
+        Toast.warning(formatDetailToastMessage(summary.summaryText, summary.detailLines))
       } else {
         Toast.success(summary.summaryText)
       }

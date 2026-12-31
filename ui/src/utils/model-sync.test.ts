@@ -6,9 +6,11 @@ import {
   defaultModelSyncSelected,
   featureChangeTokens,
   formatDefaultSlotLabel,
+  formatDetailToastMessage,
   formatRecommendedActionLabel,
   formatSyncFieldLabel,
   formatSyncFieldValue,
+  matchesModelKeyword,
   referencedDefaultSlotsForModel,
   summarizeBatchResponse,
   summarizeSyncResponse,
@@ -257,5 +259,24 @@ describe('model-sync utilities', () => {
     expect(payload.enableNames).toEqual(['local-dis'])
     expect(payload.disableNames).toEqual(['gone-1'])
     expect(payload.deleteNames).toEqual(['gone-2'])
+  })
+
+  it('matches model keywords by case-insensitive substring without fuzzy false positives', () => {
+    expect(matchesModelKeyword('gpt-4.1', ['gpt-4o-mini'])).toBe(false)
+    expect(matchesModelKeyword('gpt-4.1', ['gpt-4.1-mini'])).toBe(true)
+    expect(matchesModelKeyword('GPT-4.1', [null, undefined, 'Local GPT-4.1 Pro'])).toBe(true)
+    expect(matchesModelKeyword('  ', ['anything'])).toBe(true)
+    expect(matchesModelKeyword('   ', [])).toBe(true)
+    expect(matchesModelKeyword('legacy', [null, undefined])).toBe(false)
+  })
+
+  it('formats toast detail lines with Chinese separators on a single line', () => {
+    const msg = formatDetailToastMessage('同步完成：跳过 2', [
+      '跳过 m1: reason one',
+      '跳过 m2: reason two',
+    ])
+    expect(msg).toBe('同步完成：跳过 2；跳过 m1: reason one；跳过 m2: reason two')
+    expect(msg).not.toContain('\n')
+    expect(formatDetailToastMessage('同步完成', [])).toBe('同步完成')
   })
 })
