@@ -37,12 +37,7 @@ const tabs: Tab[] = [
 const route = useRoute()
 const router = useRouter()
 
-const fullHeightRouteNames = new Set<string>([
-  AI_FOUNDATION_ROUTE_NAMES.PROVIDERS,
-  AI_FOUNDATION_ROUTE_NAMES.TEST,
-])
-
-const fillPage = computed(() => fullHeightRouteNames.has(String(route.name)))
+const fillPage = computed(() => route.name === AI_FOUNDATION_ROUTE_NAMES.TEST)
 
 const activeRouteName = computed({
   get: () => {
@@ -74,7 +69,7 @@ const activeRouteName = computed({
         <SegmentedTabs v-model="activeRouteName" :tabs="tabs" aria-label="AI Foundation 页面导航" />
       </div>
 
-      <div :class="fillPage ? ':uno: min-h-0 flex-1 overflow-y-auto' : ''">
+      <div :class="fillPage ? ':uno: min-h-0 flex-1' : ''">
         <RouterView />
       </div>
     </div>
