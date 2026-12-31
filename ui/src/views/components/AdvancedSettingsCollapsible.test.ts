@@ -46,6 +46,14 @@ describe('AdvancedSettingsCollapsible', () => {
     expect(content.attributes('hidden')).toBeDefined()
     expect(content.attributes('data-state')).toBe('closed')
   })
+
+  it('keeps the bordered accordion inside a form stack wrapper', () => {
+    const wrapper = mountCollapsible()
+    const root = wrapper.element as HTMLElement
+
+    expect(root.classList.contains('v-accordion')).toBe(false)
+    expect(root.firstElementChild?.classList.contains('v-accordion')).toBe(true)
+  })
 })
 
 function mountCollapsible() {

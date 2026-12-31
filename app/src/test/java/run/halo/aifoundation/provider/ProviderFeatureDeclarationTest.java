@@ -16,6 +16,8 @@ import run.halo.aifoundation.provider.minimax.MiniMaxProvider;
 import run.halo.aifoundation.provider.ollama.OllamaProvider;
 import run.halo.aifoundation.provider.openai.OpenAiProvider;
 import run.halo.aifoundation.provider.openailike.OpenAiLikeProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeGoProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeZenProvider;
 import run.halo.aifoundation.provider.openrouter.OpenRouterProvider;
 import run.halo.aifoundation.provider.siliconflow.SiliconFlowProvider;
 import run.halo.aifoundation.provider.support.AdapterType;
@@ -93,6 +95,8 @@ class ProviderFeatureDeclarationTest {
                 new DashScopeProvider(),
                 new GiteeProvider(),
                 new MiMoProvider(),
-                new TokenHubProvider());
+                new TokenHubProvider(),
+                new OpenCodeZenProvider(),
+                new OpenCodeGoProvider());
     }
 }

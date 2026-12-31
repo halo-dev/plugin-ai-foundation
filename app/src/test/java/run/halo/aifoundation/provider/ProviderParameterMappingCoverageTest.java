@@ -23,6 +23,8 @@ import run.halo.aifoundation.provider.minimax.MiniMaxProvider;
 import run.halo.aifoundation.provider.ollama.OllamaProvider;
 import run.halo.aifoundation.provider.openai.OpenAiProvider;
 import run.halo.aifoundation.provider.openailike.OpenAiLikeProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeGoProvider;
+import run.halo.aifoundation.provider.opencode.OpenCodeZenProvider;
 import run.halo.aifoundation.provider.openrouter.OpenRouterProvider;
 import run.halo.aifoundation.provider.siliconflow.SiliconFlowProvider;
 import run.halo.aifoundation.provider.support.AdapterType;
@@ -98,7 +100,9 @@ class ProviderParameterMappingCoverageTest {
                 Map.entry("openrouter", "reasoning.openrouter"),
                 Map.entry("dashscope", "reasoning.dashscope"),
                 Map.entry("mimo", "reasoning.responses-effort"),
-                Map.entry("tokenhub", "reasoning.tokenhub"));
+                Map.entry("tokenhub", "reasoning.tokenhub"),
+                Map.entry("opencode", "reasoning.responses-effort"),
+                Map.entry("opencode-go", "reasoning.responses-effort"));
 
         providers().forEach(providerType -> {
             var mapping = providerType.getDefaultParameterMappings().get(ModelParameter.REASONING);
@@ -197,6 +201,21 @@ class ProviderParameterMappingCoverageTest {
                         .get(ModelParameter.REASONING)
                         .template())
                 .isEqualTo("reasoning.messages-thinking");
+        assertThat(new OpenCodeZenProvider()
+                        .getDefaultParameterMappings(AdapterType.OPENCODE_CHAT)
+                        .get(ModelParameter.REASONING)
+                        .template())
+                .isEqualTo("reasoning.effort");
+        assertThat(new OpenCodeZenProvider()
+                        .getDefaultParameterMappings(AdapterType.OPENCODE_RESPONSES)
+                        .get(ModelParameter.REASONING)
+                        .template())
+                .isEqualTo("reasoning.responses-effort");
+        assertThat(new OpenCodeGoProvider()
+                        .getDefaultParameterMappings(AdapterType.OPENCODE_MESSAGES)
+                        .get(ModelParameter.REASONING)
+                        .template())
+                .isEqualTo("reasoning.opencode-messages");
     }
 
     static List<AiProviderType> providers() {
@@ -216,6 +235,8 @@ class ProviderParameterMappingCoverageTest {
                 new DashScopeProvider(),
                 new GiteeProvider(),
                 new MiMoProvider(),
-                new TokenHubProvider());
+                new TokenHubProvider(),
+                new OpenCodeZenProvider(),
+                new OpenCodeGoProvider());
     }
 }

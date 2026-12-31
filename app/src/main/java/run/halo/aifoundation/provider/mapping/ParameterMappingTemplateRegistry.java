@@ -36,6 +36,9 @@ public class ParameterMappingTemplateRegistry {
             AdapterType.MINIMAX_CHAT,
             AdapterType.OPENROUTER_CHAT,
             AdapterType.OPENROUTER_RESPONSES,
+            AdapterType.OPENCODE_CHAT,
+            AdapterType.OPENCODE_RESPONSES,
+            AdapterType.OPENCODE_MESSAGES,
             AdapterType.SILICONFLOW_CHAT,
             AdapterType.MIMO_RESPONSES,
             AdapterType.MIMO_CHAT,
@@ -57,6 +60,7 @@ public class ParameterMappingTemplateRegistry {
             AdapterType.ERNIE_RESPONSES,
             AdapterType.GITEE_RESPONSES,
             AdapterType.OPENROUTER_RESPONSES,
+            AdapterType.OPENCODE_RESPONSES,
             AdapterType.MINIMAX_RESPONSES,
             AdapterType.MIMO_RESPONSES,
             AdapterType.AIHUBMIX_RESPONSES);
@@ -70,6 +74,7 @@ public class ParameterMappingTemplateRegistry {
             AdapterType.ERNIE_EMBEDDING,
             AdapterType.GITEE_EMBEDDING,
             AdapterType.OPENROUTER_EMBEDDING,
+            AdapterType.OPENCODE_EMBEDDING,
             AdapterType.SILICONFLOW_EMBEDDING,
             AdapterType.ZHIPU_EMBEDDING,
             AdapterType.AIHUBMIX_EMBEDDING,
@@ -293,7 +298,7 @@ public class ParameterMappingTemplateRegistry {
                         "reasoning.effort",
                         "OpenAI 请求体",
                         "reasoning_effort",
-                        Set.of(AdapterType.OPENAI_CHAT, AdapterType.AIHUBMIX_CHAT),
+                        Set.of(AdapterType.OPENAI_CHAT, AdapterType.AIHUBMIX_CHAT, AdapterType.OPENCODE_CHAT),
                         ParameterMappingApplicator.root("reasoning_effort"),
                         reasoning(
                                 null,
@@ -414,6 +419,18 @@ public class ParameterMappingTemplateRegistry {
                         "OpenRouter Messages 请求体",
                         "thinking.type / output_config.effort",
                         Set.of(AdapterType.OPENROUTER_MESSAGES),
+                        ParameterMappingApplicator.rootObject("thinking", "type"),
+                        reasoning(
+                                value("thinking.type", ValueType.STRING, "adaptive"),
+                                value("thinking.type", ValueType.STRING, "disabled"),
+                                value("output_config.effort", ValueType.STRING, "low"),
+                                value("output_config.effort", ValueType.STRING, "medium"),
+                                value("output_config.effort", ValueType.STRING, "high"))),
+                reasoningTemplate(
+                        "reasoning.opencode-messages",
+                        "Messages 请求体",
+                        "thinking.type / output_config.effort",
+                        Set.of(AdapterType.OPENCODE_MESSAGES),
                         ParameterMappingApplicator.rootObject("thinking", "type"),
                         reasoning(
                                 value("thinking.type", ValueType.STRING, "adaptive"),

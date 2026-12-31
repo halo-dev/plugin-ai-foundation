@@ -13,7 +13,8 @@ ecosystem.
 - **Decision models**: Provider-neutral probability, choice, and score APIs with a decision workbench.
 - **Multiple AI providers**: Built-in support for OpenAI, OpenRouter, DeepSeek, Moonshot Kimi,
   SiliconFlow, Alibaba Cloud Model Studio, Doubao, ERNIE, Zhipu AI, Ollama, OpenAI-compatible
-  providers, AIHubMix, Gitee AI, MiniMax, Tencent Cloud TokenHub, and Xiaomi MiMo
+  providers, AIHubMix, Gitee AI, MiniMax, Tencent Cloud TokenHub, Xiaomi MiMo, OpenCode Zen,
+  and OpenCode Go
 - **Unified model management**: Manage providers, API key secrets, language, embedding, reranking,
   and image models, adapters, and model capabilities from the Halo Console
 - **Model discovery**: Discover available models from providers and use models.dev to fill in
