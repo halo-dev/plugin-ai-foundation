@@ -347,6 +347,7 @@ class OpenCodeProviderTest {
         var model = new OpenCodeResponsesModel(options, WebClient.builder(), "opencode");
         var body = (Map<String, Object>) ReflectionTestUtils.invokeMethod(model, "requestBody", options, true);
         assertThat(body).containsEntry("store", false).doesNotContainKey("stream_options");
+        assertThat((List<String>) body.get("include")).contains("reasoning.encrypted_content");
         assertThat(new OpenCodeResponsesProfile("opencode-go").normalizeProviderMetadata(Map.of("trace", "1")))
                 .containsKey("opencode-go");
     }
